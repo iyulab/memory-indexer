@@ -21,7 +21,7 @@
          Direct reference in MemoryIndexer.Sdk so the >= 2.1.12 floor propagates to consumers. -->
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <!-- Numerics -->
-    <PackageVersion Include="System.Numerics.Tensors" Version="10.0.14" />
+    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.0" />
     <!-- Build -->
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.403" />
     <!-- Testing -->
