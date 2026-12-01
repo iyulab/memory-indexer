@@ -67,6 +67,7 @@ All notable changes to Memory Indexer are documented here.
 - Re-pinned third-party packages: `ModelContextProtocol` 2.3.0 -> 2.3.1.
 - Re-pinned third-party packages: `ModelContextProtocol` 2.3.1 -> 2.4.0, `OpenTelemetry.Instrumentation.Http` 1.20.1 -> 1.20.2.
 - Re-pinned third-party packages: `System.Numerics.Tensors` 10.0.14 -> 11.0.0 (the floor the next `LMSupply.Embedder` / `LMSupply.Generator` declare).
+- Re-pinned third-party packages: `OpenTelemetry` 1.20.1 -> 1.21.0, `OpenTelemetry.Exporter.Console` 1.20.1 -> 1.21.0, `OpenTelemetry.Exporter.OpenTelemetryProtocol` 1.20.1 -> 1.21.0, `OpenTelemetry.Extensions.Hosting` 1.20.1 -> 1.21.0, `OpenTelemetry.Instrumentation.Http` 1.20.2 -> 1.21.0.
 
 ## [v0.40.0] - 2026-10-18
 
