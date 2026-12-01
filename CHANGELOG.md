@@ -2,7 +2,7 @@
 
 All notable changes to Memory Indexer are documented here.
 
-## [Unreleased]
+## [v0.41.0] - 2026-12-01
 
 ### Added
 - **Every MCP tool declares its safety hints.** All 94 tools now carry `ReadOnly`, `OpenWorld` and, for the 24 that write, `Destructive`
