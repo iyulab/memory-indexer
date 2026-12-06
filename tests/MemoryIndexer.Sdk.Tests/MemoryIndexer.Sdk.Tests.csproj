@@ -20,11 +20,11 @@
        had accumulated in files that literally never compiled while the flag was on. All fixed;
        this project now always compiles as part of the normal build, so future regressions of that
        kind are caught at compile time instead of silently rotting behind the flag again.
-       Separately, the "fast" (multilingual-e5-small) catalog default initially measured lower than
+       Separately, the "entry" (multilingual-e5-small) catalog default initially measured lower than
        the old "all-MiniLM-L6-v2" model on 8 fixed semantic-quality thresholds. An E5
        instruction-prefix ("query: "/"passage: ") fix was hypothesized and empirically disproven
        (prefix shifted similarity by <0.01, not the cause). 7 of the 8 were root-caused and fixed: 3 via model-agnostic redesign (relative ordering / self-referential query instead of fixed
-       cosine thresholds), 2 via a "fast"-specific similarity-hub finding (some short sentences score
+       cosine thresholds), 2 via an "entry"-specific similarity-hub finding (some short sentences score
        anomalously high average similarity across unrelated queries — recall@K widening plus a
        grounded, documented threshold recalibration), and 2 via recall@K widening alone (the correct
        memory was already being fetched, just past the old cutoff). The 1 remaining Skip

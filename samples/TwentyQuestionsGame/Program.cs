@@ -31,7 +31,7 @@ var useLocalLlm = args.Contains("--local") || args.Contains("-l");
 var debugPrompts = args.Contains("--debug") || args.Contains("-d");
 var iterations = GetIntArg(args, "--iterations", "-n") ?? 1;
 var outputPath = GetStringArg(args, "--output", "-o");
-// LMSupply presets: "default", "fast", "quality", "small" or full HuggingFace model ID
+// LMSupply: "default", a model tier ("entry", "basic", "balanced", "advanced", "frontier") or a full HuggingFace model ID
 var localModelId = GetStringArg(args, "--model", "-m") ?? "default";
 
 if (args.Contains("--help") || args.Contains("-h"))
@@ -151,14 +151,18 @@ if (useLocalLlm)
 {
     Console.WriteLine($"[INIT] Loading local model: {localModelId}...");
 
-    // Use TextGeneratorBuilder for preset support
+    // TextGeneratorBuilder picks the recommended model, a tier of the catalog, or a HuggingFace model
     var builder = TextGeneratorBuilder.Create();
 
-    // Check if it's a preset alias or full model ID
-    if (Enum.TryParse<GeneratorModelPreset>(localModelId, ignoreCase: true, out var preset))
+    if (string.Equals(localModelId, "default", StringComparison.OrdinalIgnoreCase))
     {
-        builder.WithModel(preset);
-        Console.WriteLine($"[INIT] Using LMSupply preset: {preset}");
+        builder.WithDefaultModel();
+        Console.WriteLine("[INIT] Using LMSupply's default model");
+    }
+    else if (Enum.TryParse<LMSupply.ModelTier>(localModelId, ignoreCase: true, out var tier) && Enum.IsDefined(tier))
+    {
+        builder.WithModel(tier);
+        Console.WriteLine($"[INIT] Using LMSupply tier: {tier}");
     }
     else
     {
@@ -263,7 +267,7 @@ static void PrintHelp()
           -b, --benchmark      Enable benchmark mode
           -d, --debug          Show full LLM prompts (for debugging)
           -l, --local          Use LMSupply local model (no API key needed)
-          -m, --model MODEL    Specify local model ID (default: microsoft/Phi-4-mini-instruct-onnx)
+          -m, --model MODEL    default, a tier (entry, basic, balanced, advanced, frontier) or a HuggingFace model ID
           -n, --iterations N   Number of games to run (default: 1)
           -o, --output FILE    Output benchmark results to JSON file
           -h, --help           Show this help message

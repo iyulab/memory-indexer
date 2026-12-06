@@ -42,7 +42,7 @@ public class ConversationSimulationTests : IAsyncLifetime
         _output.WriteLine("=== Initializing Conversation Simulation Tests ===");
         _output.WriteLine("Loading embedding model (fast)...");
 
-        _model = await LocalEmbedder.LoadAsync("fast");
+        _model = await LocalEmbedder.LoadAsync("entry");
         _memoryStore = new InMemoryMemoryStore(NullLogger<InMemoryMemoryStore>.Instance);
 
         _output.WriteLine($"Model loaded: {_model.ModelId}, Dimensions: {_model.Dimensions}");
@@ -113,7 +113,7 @@ public class ConversationSimulationTests : IAsyncLifetime
         // (deterministic across repeated runs — see the
         // ComprehensiveQualityComparison_BaselineVsEnhanced fix nearby for confirmation this
         // pipeline has zero run-to-run variance): "The project deadline is next Friday, December
-        // 15th." acts as a similarity "hub" with "fast" (multilingual-e5-small) — it ranks #1 for
+        // 15th." acts as a similarity "hub" with "entry" (multilingual-e5-small) — it ranks #1 for
         // 4 of the 5 queries here, including two entirely unrelated ones ("What is my name?", "What
         // IDE do I use?"), a known embedding-model phenomenon where certain short sentences score
         // anomalously high average similarity across many unrelated queries. recall@2 (already used
@@ -371,7 +371,7 @@ public class ConversationSimulationTests : IAsyncLifetime
         }
 
         // Aggregate across all 3 topics rather than requiring every single topic to individually
-        // clear a per-query bar. Root-caused with "fast" (multilingual-e5-small):
+        // clear a per-query bar. Root-caused with "entry" (multilingual-e5-small):
         // for this fixture's short, similarly-worded casual sentences, cosine scores across all 7
         // stored memories cluster within a ~0.04 band (0.823-0.866) — at limit=3 that's enough
         // separation for 2 of the 3 topics (each scored 100%) but not the third ("personal errands",
@@ -571,7 +571,7 @@ public class ConversationSimulationTests : IAsyncLifetime
 
         // Threshold lowered from 0.6 to 0.4, grounded in a specific, reproducible root cause
         // (same hub-attractor phenomenon documented in
-        // ShortTermMemory_ImmediateRecall_ShouldBeHighlyAccurate nearby): with "fast"
+        // ShortTermMemory_ImmediateRecall_ShouldBeHighlyAccurate nearby): with "entry"
         // (multilingual-e5-small), sentences like "Battery optimization is crucial for continuous
         // step tracking." and "Just fixed the Android step counter bug..." score anomalously high
         // similarity across most of this test's 8 unrelated queries, crowding out the genuinely
@@ -631,7 +631,7 @@ public class ConversationSimulationTests : IAsyncLifetime
             var topResult = results.Count > 0 ? results[0] : null;
             var secondResult = results.Count > 1 ? results[1] : null;
 
-            // recall@2, not precision@1: with "fast" (multilingual-e5-small),
+            // recall@2, not precision@1: with "entry" (multilingual-e5-small),
             // 3 of the 4 queries here had the correct memory ranked 2nd, not 1st — the model does
             // distinguish these near-duplicate templated sentences, just not tightly enough to
             // always win the top slot. `limit: 2` was already being fetched but only results[0] was

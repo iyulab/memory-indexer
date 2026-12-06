@@ -48,7 +48,7 @@ public class EnhancedSearchQualityTests : IAsyncLifetime
         _output.WriteLine("=== Initializing Enhanced Search Quality Tests ===");
 
         // Load embedding model directly using LMSupply
-        _embeddingModel = await LocalEmbedder.LoadAsync("fast");
+        _embeddingModel = await LocalEmbedder.LoadAsync("entry");
 
         var services = new ServiceCollection();
 
@@ -57,7 +57,7 @@ public class EnhancedSearchQualityTests : IAsyncLifetime
             Embedding = new EmbeddingOptions
             {
                 Provider = EmbeddingProvider.Mock,  // Provider enum is for SDK config only
-                Model = "fast",
+                Model = "entry",
                 Dimensions = _embeddingModel.Dimensions,
                 CacheTtlMinutes = 5
             },

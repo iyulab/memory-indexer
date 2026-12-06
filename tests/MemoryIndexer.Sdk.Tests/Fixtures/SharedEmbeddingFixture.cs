@@ -71,7 +71,7 @@ public sealed class SharedEmbeddingFixture : IAsyncLifetime, IDisposable
     /// <summary>
     /// Gets the model ID.
     /// </summary>
-    public static string ModelId => "fast";
+    public static string ModelId => "entry";
 
     public async ValueTask InitializeAsync()
     {
