@@ -2,7 +2,7 @@
 
 All notable changes to Memory Indexer are documented here.
 
-## [Unreleased]
+## [v0.42.0] - 2026-12-08
 
 ### Added
 - **What one message said can be forgotten: `IMemoryService.ForgetSourceAsync(userId, sourceRef)`.** It permanently deletes the memories
