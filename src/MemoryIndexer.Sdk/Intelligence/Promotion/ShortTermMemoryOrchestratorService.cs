@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Globalization;
 using MemoryIndexer.Services.TokenCounting;
+using MemoryIndexer.Services;
 
 namespace MemoryIndexer.Sdk.Intelligence.Promotion;
 
@@ -149,6 +150,7 @@ public sealed partial class ShortTermMemoryOrchestratorService : IShortTermMemor
         bool summarize = true,
         CancellationToken cancellationToken = default)
     {
+        using var gate = await UserGate.Memories.EnterAsync(userId, cancellationToken);
         LogStartingArchival(_logger, userId);
 
         if (!_userStates.TryGetValue(userId, out var state))
@@ -188,6 +190,7 @@ public sealed partial class ShortTermMemoryOrchestratorService : IShortTermMemor
                 Content = summaryContent,
                 UserId = userId,
                 SessionId = state.SessionId,
+                Namespace = MemorySources.SharedNamespace(memoriesToArchive),
                 Embedding = summaryEmbedding,
                 Type = MemoryType.Semantic, // Summarized content becomes semantic
                 Tier = Tier.Long,
@@ -206,7 +209,7 @@ public sealed partial class ShortTermMemoryOrchestratorService : IShortTermMemor
             };
             sessionSummary.AddSourceRefs(MemorySources.Of(memoriesToArchive));
 
-            // Forgotten or deleted while the summary was embedded: it holds their text, so the next cycle makes another one
+            // Deleted while the summary was embedded: it holds their text, so the next cycle makes another one
             lock (state.Lock)
             {
                 if (!memoriesToArchive.TrueForAll(state.Memories.Contains))

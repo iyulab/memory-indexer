@@ -2,6 +2,7 @@ using System.Diagnostics;
 using MemoryIndexer.Interfaces;
 using MemoryIndexer.Models;
 using MemoryIndexer.Sdk.Intelligence.Profile;
+using MemoryIndexer.Services;
 using Microsoft.Extensions.Logging;
 using MemoryIndexer.Utilities;
 
@@ -60,6 +61,7 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
         ArgumentException.ThrowIfNullOrWhiteSpace(context.UserId);
 
         LogProcessingFastTrack(_logger, context.UserId);
+        using var gate = await UserGate.Memories.EnterAsync(context.UserId, cancellationToken);
 
         // Extract facts from content
         var extractionResult = await _factExtractor.ExtractAsync(context, cancellationToken);

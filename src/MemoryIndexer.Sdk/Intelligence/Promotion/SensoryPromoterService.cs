@@ -2,6 +2,7 @@
 using MemoryIndexer.Interfaces;
 using MemoryIndexer.Models;
 using MemoryIndexer.Sdk.Intelligence.Chunking;
+using MemoryIndexer.Services;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
 
@@ -49,6 +50,7 @@ public sealed partial class SensoryPromoterService : ISensoryPromoter
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        using var gate = await UserGate.Memories.EnterAsync(userId, cancellationToken);
 
         var stopwatch = Stopwatch.StartNew();
 
@@ -102,6 +104,7 @@ public sealed partial class SensoryPromoterService : ISensoryPromoter
             return BufferPromotionResult.Empty;
         }
 
+        using var gate = await UserGate.Memories.EnterAsync(items[0].UserId, cancellationToken);
         var stopwatch = Stopwatch.StartNew();
 
         var result = await PromoteItemsInternalAsync(

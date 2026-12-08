@@ -1044,6 +1044,8 @@ public sealed partial class MemorySelfCorrector : IMemorySelfCorrector
             Id = Guid.NewGuid(),
             UserId = contradiction.Memory1.UserId,
             SessionId = contradiction.Memory1.SessionId,
+            Namespace = MemorySources.SharedNamespace([contradiction.Memory1, contradiction.Memory2]),
+            Scope = (Scope)Math.Max((int)contradiction.Memory1.Scope, (int)contradiction.Memory2.Scope),
             Content = mergedContent,
             Type = MemoryType.Fact,
             Tier = Tier.Long,

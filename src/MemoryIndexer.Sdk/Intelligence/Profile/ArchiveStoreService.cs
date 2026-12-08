@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using MemoryIndexer.Interfaces;
 using MemoryIndexer.Models;
+using MemoryIndexer.Services;
 using MemoryIndexer.Utilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -95,7 +96,13 @@ public sealed partial class ArchiveStoreService : IArchiveStore
             entry.LastAccessedAt = now;
             if (persist)
             {
-                await _store.UpdateAsync(ToUnit(userId, entry), cancellationToken);
+                // Read again under the gate: writing back the copy read above would undo what changed since
+                using var gate = await UserGate.Profile.EnterAsync(userId, cancellationToken);
+                if (await ReadAsync(userId, key, cancellationToken) is { } current)
+                {
+                    current.LastAccessedAt = now;
+                    await _store.UpdateAsync(ToUnit(userId, current), cancellationToken);
+                }
             }
         }
 
@@ -184,6 +191,7 @@ public sealed partial class ArchiveStoreService : IArchiveStore
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
+        using var gate = await UserGate.Profile.EnterAsync(userId, cancellationToken);
         var entry = await ReadAsync(userId, key, cancellationToken);
         if (entry is null)
         {
@@ -255,6 +263,7 @@ public sealed partial class ArchiveStoreService : IArchiveStore
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         ArgumentException.ThrowIfNullOrEmpty(sourceRef);
 
+        using var gate = await UserGate.Profile.EnterAsync(userId, cancellationToken);
         var entries = (await ReadAllAsync(userId, cancellationToken))
             .GroupBy(e => e.Key, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
@@ -269,6 +278,7 @@ public sealed partial class ArchiveStoreService : IArchiveStore
             removed.Add(inferred.Key);
         }
 
+        // From here on not cancellable: the links and the entries change together
         // Read before the links change below
         var superseded = entries.Values.Select(e => e.SupersedesKey).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
@@ -283,11 +293,12 @@ public sealed partial class ArchiveStoreService : IArchiveStore
 
             if (changed)
             {
-                await _store.UpdateAsync(ToUnit(userId, entry), cancellationToken);
+                await _store.UpdateAsync(ToUnit(userId, entry), CancellationToken.None);
             }
         }
 
-        foreach (var key in removed)
+        // Those first that only a fact they came from leads to, for the next call if the store fails halfway
+        foreach (var key in removed.OrderBy(k => entries[k].SourceRefs.Contains(sourceRef)))
         {
             var entry = entries[key];
             if (!superseded.Contains(key) && NearestKept(entry) is { } previous)
@@ -299,15 +310,15 @@ public sealed partial class ArchiveStoreService : IArchiveStore
                 var current = moves ? CopyUnder(key, previous) : previous;
                 current.IsActive = entry.IsActive;
                 current.ValidTo = entry.ValidTo;
-                await _store.UpdateAsync(ToUnit(userId, current), cancellationToken);
+                await _store.UpdateAsync(ToUnit(userId, current), CancellationToken.None);
                 if (moves)
                 {
-                    await RemoveAsync(userId, previous.Key, cancellationToken);
+                    await RemoveAsync(userId, previous.Key, CancellationToken.None);
                     continue;
                 }
             }
 
-            await RemoveAsync(userId, key, cancellationToken);
+            await RemoveAsync(userId, key, CancellationToken.None);
         }
 
         if (removed.Count > 0)
@@ -523,6 +534,7 @@ public sealed partial class ArchiveStoreService : IArchiveStore
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(newValue);
 
+        using var gate = await UserGate.Profile.EnterAsync(userId, cancellationToken);
         var existingEntry = await ReadAsync(userId, key, cancellationToken);
         if (existingEntry is null)
         {

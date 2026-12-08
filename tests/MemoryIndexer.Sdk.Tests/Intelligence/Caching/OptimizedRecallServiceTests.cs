@@ -525,7 +525,8 @@ public class OptimizedRecallServiceTests : IDisposable
             => Task.FromResult<MemoryUnit?>(null);
 
         public Task<IReadOnlyList<MemoryUnit>> GetByIdsAsync(string userId, IEnumerable<Guid> ids, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<MemoryUnit>>(Array.Empty<MemoryUnit>());
+            =>
+            Task.FromResult<IReadOnlyList<MemoryUnit>>([.. _searchResults.Select(r => r.Memory).Where(m => ids.Contains(m.Id))]);
 
         public Task<bool> DeleteAsync(string userId, Guid id, bool hardDelete = false, CancellationToken cancellationToken = default)
             => Task.FromResult(false);

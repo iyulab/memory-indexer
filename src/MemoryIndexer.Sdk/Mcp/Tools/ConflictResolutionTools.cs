@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using MemoryIndexer.Configuration;
+using MemoryIndexer.Interfaces;
 using MemoryIndexer.Models;
 using MemoryIndexer.Services;
 using MemoryIndexer.Sdk.Intelligence.Conflict;
@@ -24,13 +25,17 @@ public sealed class ConflictResolutionTools
     private readonly IContradictionResolver _contradictionResolver;
     private readonly string _defaultUserId;
 
+    private readonly IMemoryPrimitives _primitives;
+
     public ConflictResolutionTools(
         MemoryService memoryService,
         IContradictionDetector contradictionDetector,
         IContradictionResolver contradictionResolver,
-        IOptions<MemoryIndexerOptions> options)
+        IOptions<MemoryIndexerOptions> options,
+        IMemoryPrimitives primitives)
     {
         _memoryService = memoryService;
+        _primitives = primitives;
         _contradictionDetector = contradictionDetector;
         _contradictionResolver = contradictionResolver;
         _defaultUserId = options.Value.DefaultUserId;
@@ -275,7 +280,9 @@ public sealed class ConflictResolutionTools
         {
             if (resolution.SupersededItem != null)
             {
-                await _memoryService.DeleteAsync(_defaultUserId, resolution.SupersededItem.Id, false, cancellationToken);
+                // Through the primitives, which also take it out of what the next session summary is made from
+                await _primitives.DeleteAsync(
+                    new DeleteRequest { UserId = _defaultUserId, MemoryId = resolution.SupersededItem.Id, ForceLocked = true }, cancellationToken);
                 result.ActionsApplied = [$"Deleted superseded memory: {resolution.SupersededItem.Id}"];
             }
 

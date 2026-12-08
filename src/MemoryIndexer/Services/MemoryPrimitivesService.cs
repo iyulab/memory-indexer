@@ -336,6 +336,7 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        using var gate = await UserGate.Memories.EnterAsync(request.UserId, cancellationToken);
         var memory = await _memoryStore.GetByIdAsync(request.UserId, request.MemoryId, cancellationToken);
         if (memory == null)
         {
@@ -363,6 +364,8 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
             {
                 UserId = memory.UserId,
                 SessionId = memory.SessionId,
+                Namespace = memory.Namespace,
+                Scope = memory.Scope,
                 Content = chunk,
                 Embedding = embedding,
                 Type = memory.Type,
@@ -406,6 +409,7 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
             throw new ArgumentException("At least 2 memories required for merge", nameof(request));
         }
 
+        using var gate = await UserGate.Memories.EnterAsync(request.UserId, cancellationToken);
         var memories = await _memoryStore.GetByIdsAsync(request.UserId, request.MemoryIds, cancellationToken);
 
         if (memories.Count < 2)
@@ -443,6 +447,8 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
         {
             UserId = firstMemory.UserId,
             SessionId = firstMemory.SessionId,
+            Namespace = MemorySources.SharedNamespace(memories),
+            Scope = memories.Max(m => m.Scope), // the widest: what is kept beyond the session stays kept
             Content = mergedContent,
             Embedding = embedding,
             Type = mergedType,
@@ -792,6 +798,7 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
             throw new ArgumentException("At least 1 memory required for summarization", nameof(request));
         }
 
+        using var gate = await UserGate.Memories.EnterAsync(request.UserId, cancellationToken);
         var memories = await _memoryStore.GetByIdsAsync(request.UserId, request.MemoryIds, cancellationToken);
 
         if (memories.Count == 0)
@@ -811,6 +818,8 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
         {
             UserId = firstMemory.UserId,
             SessionId = firstMemory.SessionId,
+            Namespace = MemorySources.SharedNamespace(memories),
+            Scope = memories.Max(m => m.Scope),
             Content = summaryContent,
             Embedding = embedding,
             Type = MemoryType.Semantic,

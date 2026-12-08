@@ -76,6 +76,18 @@ public sealed partial class OptimizedRecallService : IDisposable
             : 0f
     };
 
+    /// <summary>Whether none of the cached results was forgotten or deleted since: the cache must not hand back text that is gone.</summary>
+    private async Task<bool> AreAllStoredAsync(string userId, IReadOnlyList<MemoryUnit> cached, CancellationToken cancellationToken)
+    {
+        if (cached.Count == 0)
+        {
+            return true;
+        }
+
+        var stored = await _memoryStore.GetByIdsAsync(userId, cached.Select(m => m.Id), cancellationToken);
+        return stored.Count(m => !m.IsDeleted) == cached.Count;
+    }
+
     /// <summary>
     /// Recall memories with latency optimization (query result caching, embedding cache, early termination, profiling)
     /// </summary>
@@ -96,7 +108,8 @@ public sealed partial class OptimizedRecallService : IDisposable
         if (_options.QueryCacheEnabled)
         {
             var cacheKey = GetQueryCacheKey(userId, query, tier, limit);
-            if (_queryCache.TryGetValue(cacheKey, out IReadOnlyList<MemoryUnit>? cachedResults) && cachedResults != null)
+            if (_queryCache.TryGetValue(cacheKey, out IReadOnlyList<MemoryUnit>? cachedResults) && cachedResults != null
+                && await AreAllStoredAsync(userId, cachedResults, cancellationToken))
             {
                 Interlocked.Increment(ref _cacheHits);
                 Interlocked.Increment(ref _duplicateQueryCount);

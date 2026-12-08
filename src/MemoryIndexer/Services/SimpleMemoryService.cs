@@ -234,6 +234,7 @@ public sealed partial class SimpleMemoryService : IMemoryService
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
         LogForgetUserAsync(_logger, userId);
+        using var gate = await UserGate.Memories.EnterAsync(userId, cancellationToken);
 
         // What the process still holds goes first: a promotion running later would write it to the store again
         if (_buffer is not null)
@@ -278,6 +279,7 @@ public sealed partial class SimpleMemoryService : IMemoryService
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
 
         LogForgetSessionAsync(_logger, userId, sessionId);
+        using var gate = await UserGate.Memories.EnterAsync(userId, cancellationToken);
 
         bool InSession(MemoryUnit m) => m.SessionId == sessionId && m.Scope is Scope.Session or Scope.Topic;
         await DropPendingAsync(userId, item => item.SessionId == sessionId, InSession, cancellationToken);
@@ -312,20 +314,16 @@ public sealed partial class SimpleMemoryService : IMemoryService
         ArgumentException.ThrowIfNullOrWhiteSpace(@namespace);
 
         LogForgetNamespaceAsync(_logger, userId, @namespace);
+        using var gate = await UserGate.Memories.EnterAsync(userId, cancellationToken);
 
         bool InNamespace(MemoryUnit m) => m.Namespace == @namespace;
         await DropPendingAsync(userId, static _ => false, InNamespace, cancellationToken);
 
-        // Listed by the store and checked again, for the reasons ForgetSessionAsync gives
-        var memories = (await _store.GetAllAsync(userId, new MemoryFilterOptions
-        {
-            Namespace = @namespace,
-            IncludeDeleted = true
-        }, cancellationToken))
-            .Where(InNamespace)
-            .ToList();
+        // With what was made from them: a summary across namespaces is in none, and earlier versions put every one in none
+        var all = await _store.GetAllAsync(userId, new MemoryFilterOptions { IncludeDeleted = true }, cancellationToken);
+        var memories = MemorySources.WithDerived(all, InNamespace);
 
-        var deleted = await RemoveForGoodAsync(userId, memories, cancellationToken);
+        var deleted = await RemoveForGoodAsync(userId, [.. memories.Reverse()], cancellationToken);
 
         LogDeletedNamespaceMemories(_logger, deleted, @namespace);
     }
@@ -340,6 +338,7 @@ public sealed partial class SimpleMemoryService : IMemoryService
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceRef);
 
         LogForgetSourceAsync(_logger, userId);
+        using var gate = await UserGate.Memories.EnterAsync(userId, cancellationToken);
 
         bool Names(IReadOnlyDictionary<string, string>? metadata) =>
             MemorySources.Read(metadata).Contains(sourceRef, StringComparer.Ordinal);
@@ -348,25 +347,17 @@ public sealed partial class SimpleMemoryService : IMemoryService
         var all = await _store.GetAllAsync(userId, new MemoryFilterOptions { IncludeDeleted = true }, cancellationToken);
 
         // Memories made from them that do not name the source themselves (stored before memories did) are followed by id
-        var forgotten = all.Where(m => Names(m.Metadata)).ToDictionary(m => m.Id);
-        bool grew;
-        do
-        {
-            grew = false;
-            foreach (var memory in all)
-            {
-                if (!forgotten.ContainsKey(memory.Id) && MemorySources.Lineage(memory).Any(forgotten.ContainsKey))
-                {
-                    forgotten[memory.Id] = memory;
-                    grew = true;
-                }
-            }
-        }
-        while (grew);
+        var forgotten = MemorySources.WithDerived(all, m => Names(m.Metadata));
 
         // Those first that only an id leads to: if this stops halfway, what leads to the rest is still there for the next call
         var removed = await RemoveForGoodAsync(
-            userId, [.. forgotten.Values.Reverse().OrderBy(m => Names(m.Metadata))], cancellationToken);
+            userId, [.. forgotten.Reverse().OrderBy(m => Names(m.Metadata))], cancellationToken);
+
+        // Before the snapshots: one taken in between would hold the facts again
+        if (_archive is not null)
+        {
+            removed += await _archive.RemoveSourceAsync(userId, sourceRef, cancellationToken);
+        }
 
         if (_snapshots is not null)
         {
@@ -378,11 +369,6 @@ public sealed partial class SimpleMemoryService : IMemoryService
                     await _snapshots.DeleteSnapshotAsync(userId, summary.Id, cancellationToken);
                 }
             }
-        }
-
-        if (_archive is not null)
-        {
-            removed += await _archive.RemoveSourceAsync(userId, sourceRef, cancellationToken);
         }
 
         LogForgotSource(_logger, removed, userId);

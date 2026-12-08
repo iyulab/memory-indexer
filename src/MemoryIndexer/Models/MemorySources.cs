@@ -103,6 +103,34 @@ internal static class MemorySources
         }
     }
 
+    /// <summary>The memories <paramref name="match"/> picks and, through any number of steps, those made from them.</summary>
+    public static IReadOnlyList<MemoryUnit> WithDerived(IReadOnlyList<MemoryUnit> all, Func<MemoryUnit, bool> match)
+    {
+        var found = all.Where(match).ToList();
+        var ids = found.Select(m => m.Id).ToHashSet();
+        bool grew;
+        do
+        {
+            grew = false;
+            foreach (var memory in all)
+            {
+                if (!ids.Contains(memory.Id) && Lineage(memory).Any(ids.Contains))
+                {
+                    ids.Add(memory.Id);
+                    found.Add(memory);
+                    grew = true;
+                }
+            }
+        }
+        while (grew);
+
+        return found;
+    }
+
+    /// <summary>The namespace all of these memories are in, or none when they differ.</summary>
+    public static string? SharedNamespace(IReadOnlyList<MemoryUnit> memories) =>
+        memories.All(m => m.Namespace == memories[0].Namespace) ? memories[0].Namespace : null;
+
     private static List<string> Parse(string json)
     {
         try

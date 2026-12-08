@@ -246,6 +246,9 @@ public sealed partial class BufferService : IBuffer
             {
                 buffer.Items.Enqueue(item);
             }
+
+            // Draining reset it; the restored turns count toward the turn threshold again
+            buffer.TurnCounter = Math.Max(buffer.TurnCounter, buffer.Items.Count);
         }
 
         return Task.CompletedTask;

@@ -507,7 +507,8 @@ public class MemoryService(
     }
 
     /// <summary>
-    /// Deletes a memory.
+    /// Deletes a memory from the store only. <see cref="IMemoryPrimitives.DeleteAsync"/> also takes it out of working memory and
+    /// out of the turns the next session summary is made from.
     /// </summary>
     /// <param name="userId">The user whose memory it is. Another user's memory with this ID is not deleted.</param>
     /// <param name="id">The memory ID.</param>

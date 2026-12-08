@@ -2,6 +2,7 @@
 using MemoryIndexer.Configuration;
 using MemoryIndexer.Interfaces;
 using MemoryIndexer.Models;
+using MemoryIndexer.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -104,6 +105,7 @@ public sealed partial class LongTermPromoterService : ILongTermPromoter
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        using var gate = await UserGate.Memories.EnterAsync(userId, cancellationToken);
 
         var sw = Stopwatch.StartNew();
 

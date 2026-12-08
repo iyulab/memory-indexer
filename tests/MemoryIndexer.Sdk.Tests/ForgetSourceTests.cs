@@ -1,9 +1,11 @@
+using System.Reflection;
 using MemoryIndexer.Configuration;
 using MemoryIndexer.Interfaces;
 using MemoryIndexer.Models;
 using MemoryIndexer.Sdk.Extensions;
 using MemoryIndexer.Sdk.Intelligence.Consolidation;
 using MemoryIndexer.Sdk.Intelligence.Deduplication;
+using MemoryIndexer.Sdk.Intelligence.Profile;
 using MemoryIndexer.Sdk.Mcp.Tools;
 using MemoryIndexer.Services;
 using Microsoft.Data.Sqlite;
@@ -421,6 +423,7 @@ public sealed class ForgetSourceTests : IDisposable
     {
         using var provider = Build();
         var snapshots = provider.GetRequiredService<IProfileSnapshotService>();
+        await Archive(provider).SetAsync("u", new SemanticStoreEntry { Key = "b", Value = "plays chess", Confidence = 1, SourceRefs = ["m2"] }, Ct);
         var before = await snapshots.CreateSnapshotAsync("u", "before", Ct);
         await State(provider, "lives in Seoul", "m1");
         await snapshots.CreateSnapshotAsync("u", "with", Ct);
@@ -428,6 +431,30 @@ public sealed class ForgetSourceTests : IDisposable
         await Forget(provider, "m1");
 
         Assert.Equal(before.Id, Assert.Single(await snapshots.ListSnapshotsAsync("u", 10, Ct)).Id);
+    }
+
+    [Fact]
+    public async Task AReadThatNotesItsTime_DoesNotWriteTheForgottenValueBack()
+    {
+        using var provider = Build();
+        await State(provider, "Seoul", "m1");
+        await State(provider, "Busan", "m2");
+        var archive = Archive(provider);
+        var entry = (await archive.GetAsync("u", ScriptedExtractor.Key, Ct))!;
+        entry.LastAccessedAt = DateTime.UtcNow.AddDays(-1); // so the next read is written to the store
+        await archive.SetAsync("u", entry, Ct);
+
+        // A reader whose first read is overtaken by the forget
+        var store = DispatchProxy.Create<IMemoryStore, OvertakenStore>();
+        var proxy = (OvertakenStore)(object)store;
+        proxy.Inner = provider.GetRequiredService<IMemoryStore>();
+        proxy.AfterFirstRead = () => archive.RemoveSourceAsync("u", "m2", Ct);
+        var reader = ActivatorUtilities.CreateInstance<ArchiveStoreService>(provider, store);
+        await reader.GetAsync("u", ScriptedExtractor.Key, Ct);
+
+        Assert.Null(proxy.AfterFirstRead);
+        Assert.Equal("Seoul", (await archive.GetAsync("u", ScriptedExtractor.Key, Ct))!.Value);
+        Assert.DoesNotContain(await archive.GetAllAsync("u", Ct), e => e.Value == "Busan");
     }
 
     [Fact]
@@ -486,6 +513,38 @@ public sealed class ForgetSourceTests : IDisposable
                     ConflictingMemory = same,
                     RecommendedAction = FactConflictAction.Skip
                 });
+        }
+    }
+
+#pragma warning disable CA1852 // DispatchProxy derives from it at run time
+    private class OvertakenStore : DispatchProxy
+#pragma warning restore CA1852
+    {
+        public IMemoryStore Inner { get; set; } = null!;
+        public Func<Task>? AfterFirstRead { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            var result = targetMethod!.Invoke(Inner, args);
+            return targetMethod.Name == nameof(IMemoryStore.GetByIdAsync) && AfterFirstRead is { } then
+                ? ReadThenAsync((Task<MemoryUnit?>)result!, then)
+                : result;
+        }
+
+        private async Task<MemoryUnit?> ReadThenAsync(Task<MemoryUnit?> read, Func<Task> then)
+        {
+            AfterFirstRead = null;
+            var memory = await read;
+            var copy = memory is null ? null : new MemoryUnit
+            {
+                Id = memory.Id,
+                UserId = memory.UserId,
+                Content = memory.Content,
+                Embedding = memory.Embedding,
+                Metadata = new Dictionary<string, string>(memory.Metadata ?? [])
+            };
+            await then();
+            return copy;
         }
     }
 

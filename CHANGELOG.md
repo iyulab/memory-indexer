@@ -10,7 +10,8 @@ All notable changes to Memory Indexer are documented here.
   and returns how many went. A summary or merge of several messages goes whole; a fact another message stated too stays; when the
   current value of a fact goes, the value before it is current again. MCP: the tool `forget_source`, and `sourceRef` on `store_memory` and
   `extract_facts`. Not found by source: a turn that repeated a stored one word for word, and summaries, backups and profile facts stored
-  by earlier versions. **Breaking** for implementers: `IMemoryService` gains this member and `IArchiveStore` gains `RemoveSourceAsync`.
+  by earlier versions. Profile snapshots that hold a fact the message stated are deleted whole.
+  **Breaking** for implementers: `IMemoryService` gains this member and `IArchiveStore` gains `RemoveSourceAsync`.
 - **A memory made from others names their sources: `MemoryUnit.SourceRefs`.** Merges, summaries, session summaries, reflections, backups,
   combined duplicates and promoted buffer turns lost the `sourceRef` of what they were made from. `AddSourceRefs` does it for a memory an
   application makes itself. Profile facts have `SemanticStoreEntry.SourceRefs` (from `FactExtractionContext.SourceRef`), exported too.
@@ -19,6 +20,11 @@ All notable changes to Memory Indexer are documented here.
 - **Breaking by observation**: **a new value of a profile fact no longer carries the old value's metadata.** `ArchiveAndUpdateAsync` and
   `CreateSupersedingVersion` copied all of it, so the new value kept the old one's `object`, entities and evidence. Only `subject` and
   `predicate` stay; the rest is on the old version. Migration: set other metadata on the new entry again.
+- **Breaking by observation**: **a merge, summary or split stays in the namespace and scope of the memories it is made from.** It was
+  stored in no namespace and in session scope, so a namespace recall missed it, and `ForgetSessionAsync` deleted one made from
+  user-scoped memories. Memories of different namespaces give one in none; of different scopes, the widest.
+- **Breaking** for code compiled against `SimpleMemoryService` or `ConflictResolutionTools`: their constructors take more services. Migration:
+  recompile; code that creates `ConflictResolutionTools` itself passes an `IMemoryPrimitives`.
 
 ### Fixed
 - **A profile fact archived by a retention policy keeps its metadata, sessions, version and embedding**; they were dropped.
@@ -26,9 +32,11 @@ All notable changes to Memory Indexer are documented here.
 - **Forgotten and deleted text does not come back.** The turns waiting for the next session summary were kept in the process, so after
   `ForgetUserAsync`, `ForgetSessionAsync` or a delete the summary wrote their text into the store again. Forgetting and deleting now
   take them out of working memory and that state, and the two forget calls drop buffered turns. `ForgetUserAsync` also deletes the
-  user's profile snapshots. **Breaking** for implementers of `IShortTermMemoryOrchestrator`: add `RemoveMemories(userId, match)`.
+  user's profile snapshots. A promotion, summary, merge or fact extraction already under way is waited for: it stored the text after the
+  forget had returned. `OptimizedRecallService` no longer answers from its cache with a memory that is gone. **Breaking** for implementers of `IShortTermMemoryOrchestrator`: add `RemoveMemories(userId, match)`.
 - **`ForgetNamespaceAsync` removes the whole namespace.** It deleted the results of a search (at most 10,000), and left locked and
-  soft-deleted memories. It now lists the store and removes them too, as `ForgetSessionAsync` does.
+  soft-deleted memories. It now lists the store and removes them too, as `ForgetSessionAsync` does, with every memory made from one.
+- **Buffered turns put back after a failed promotion count toward the turn threshold again**; the count had been reset.
 - **The MCP tool `extract_facts` says that it writes.** It declared `ReadOnly` while it stores the certain facts in the user's profile,
   so a client that never asks before a read let it write. **Breaking by observation**: such a client now asks.
 

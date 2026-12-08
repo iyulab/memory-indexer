@@ -169,7 +169,7 @@ public interface IMemoryService
     /// <param name="cancellationToken">Cancellation token</param>
     /// <remarks>
     /// Permanently deletes every memory in the namespace, locked and soft-deleted ones included, listed from the store (not by
-    /// a search, which is capped and skips what does not score).
+    /// a search, which is capped and skips what does not score), and every memory made from one of them, whole.
     /// </remarks>
     Task ForgetNamespaceAsync(
         string userId,
@@ -192,7 +192,12 @@ public interface IMemoryService
     ///
     /// Not found by source: a turn that repeated a stored one word for word (the first turn's memory was kept, under the first
     /// turn's source), and summaries, backups and profile facts stored before memories kept their sources. What the application
-    /// keeps in the process through other services - rolling summaries, correction history, an entity store - is its own to clear.
+    /// keeps in the process through other services - rolling summaries, correction history, a self-edited working memory, a built
+    /// knowledge graph, an entity store - is its own to clear.
+    ///
+    /// Waits for a promotion, summary, merge or fact extraction of the user that is under way in this process, so none of them
+    /// stores the text afterwards. A correction, deduplication, reflection or inference run at the same time, and another process on
+    /// the same store, are not waited for: call this again after them. A call that failed or was cancelled can be repeated.
     /// </remarks>
     Task<int> ForgetSourceAsync(
         string userId,
