@@ -153,7 +153,8 @@ public interface IMemoryService
     /// Behavior:
     /// - Permanently deletes every Session- and Topic-scoped memory of the session, locked and soft-deleted ones included,
     ///   listed from the store (not by a search, which is capped and skips what does not score)
-    /// - Preserves User-scoped memories and other sessions' memories
+    /// - Deletes every memory made from one of them too: a merge, summary or reflection that mixes them with others goes whole
+    /// - Preserves other User-scoped memories and other sessions' memories
     /// - Useful for session reset or testing
     /// </remarks>
     Task ForgetSessionAsync(
@@ -195,7 +196,7 @@ public interface IMemoryService
     /// keeps in the process through other services - rolling summaries, correction history, a self-edited working memory, a built
     /// knowledge graph, an entity store - is its own to clear.
     ///
-    /// Waits for a promotion, summary, merge or fact extraction of the user that is under way in this process, so none of them
+    /// Waits for a promotion, summary, merge, fact extraction or retention run of the user that is under way in this process, so none of them
     /// stores the text afterwards. A correction, deduplication, reflection or inference run at the same time, and another process on
     /// the same store, are not waited for: call this again after them. A call that failed or was cancelled can be repeated.
     /// </remarks>

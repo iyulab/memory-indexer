@@ -22,12 +22,14 @@ public class ForgetWhileWritingTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private ServiceProvider Build()
+    private ServiceProvider Build(IRetentionPolicy? policy = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IEmbeddingService>(new HeldEmbedding(_gate));
         services.AddSingleton<IFactExtractor>(new HeldExtractor(_gate));
+        if (policy is not null)
+            services.AddSingleton(policy);
         services.AddMemoryIndexer(o =>
         {
             o.Embedding.Provider = EmbeddingProvider.Custom;
@@ -182,6 +184,7 @@ public class ForgetWhileWritingTests
     [InlineData("merge")]
     [InlineData("summary")]
     [InlineData("split")]
+    [InlineData("session summary")]
     public async Task WhatWasMadeFromUserMemories_StaysWhenTheSessionIsForgotten(string how)
     {
         using var provider = Build();
@@ -193,12 +196,49 @@ public class ForgetWhileWritingTests
         Assert.All(made, m => Assert.Contains(m.Id, left));
     }
 
-    private async Task<List<MemoryUnit>> Make(ServiceProvider provider, string how, string? first, string? second, Scope scope = Scope.Session)
+    [Theory]
+    [InlineData("merge")]
+    [InlineData("summary")]
+    [InlineData("session summary")]
+    [InlineData("contradiction")]
+    public async Task WhatWasMadeFromTheSessionAndAUserMemory_GoesWithTheSession(string how)
+    {
+        using var provider = Build();
+        await Make(provider, how, null, null, Scope.Session, Scope.User);
+
+        await provider.GetRequiredService<IMemoryService>().ForgetSessionAsync(_user, "s1", Ct);
+
+        Assert.DoesNotContain(await Everything(provider), m => m.Content.Contains("7741", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("user")]
+    [InlineData("source")]
+    public async Task ARetentionRunUnderWay_DoesNotStoreAFactAfterTheForget(string what)
+    {
+        using var policy = new HeldPolicy();
+        using var provider = Build(policy);
+        var archive = provider.GetRequiredService<IArchiveStore>();
+        await archive.SetAsync(_user, new SemanticStoreEntry { Key = "vault", Value = Secret, SourceRefs = ["m1"] }, Ct);
+
+        var run = Task.Run(() => provider.GetRequiredService<IRetentionPolicyService>().ApplyAsync(_user, cancellationToken: Ct), Ct);
+        await policy.Reached.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        var forget = Forget(provider, what);
+        await Task.WhenAny(forget, Task.Delay(200, Ct));
+        policy.Open();
+        Assert.Equal(1, (await run).ArchivedCount);
+        await forget.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        Assert.Empty(await archive.GetAllAsync(_user, Ct));
+    }
+
+    private async Task<List<MemoryUnit>> Make(ServiceProvider provider, string how, string? first, string? second,
+        Scope scope = Scope.Session, Scope? secondScope = null)
     {
         var primitives = provider.GetRequiredService<IMemoryPrimitives>();
         var tier = how == "session summary" ? Tier.Short : Tier.Long;
         var a = await Turn(provider, string.Join(" ", Enumerable.Repeat(Secret + ".", how == "split" ? 20 : 1)), "m1", first, scope, tier);
-        var b = await Turn(provider, Other, "m2", second, scope, tier);
+        var b = await Turn(provider, Other, "m2", second, secondScope ?? scope, tier);
         switch (how)
         {
             case "merge":
@@ -283,6 +323,35 @@ public class ForgetWhileWritingTests
         {
             _reached?.TrySetResult();
             return _opened?.Task ?? Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Archives every entry, and holds the run between reading the entries and writing them.</summary>
+    private sealed class HeldPolicy : IRetentionPolicy, IDisposable
+    {
+        private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly ManualResetEventSlim _opened = new();
+
+        public Task Reached => _reached.Task;
+
+        public void Open() => _opened.Set();
+
+        public void Dispose() => _opened.Dispose();
+
+        public RetentionRule GetRule(SemanticStoreCategory category) => new();
+
+        public IReadOnlyDictionary<SemanticStoreCategory, RetentionRule> GetAllRules() =>
+            new Dictionary<SemanticStoreCategory, RetentionRule>();
+
+        public RetentionDecision Evaluate(SemanticStoreEntry entry, DateTime? referenceTime = null) =>
+            new() { Entry = entry, ShouldRetain = false, Action = RetentionAction.Archive };
+
+        public IReadOnlyList<RetentionDecision> EvaluateAll(IEnumerable<SemanticStoreEntry> entries, DateTime? referenceTime = null)
+        {
+            var decisions = entries.Select(e => Evaluate(e, referenceTime)).ToList();
+            _reached.TrySetResult();
+            _opened.Wait(TimeSpan.FromSeconds(10), Ct);
+            return decisions;
         }
     }
 

@@ -20,9 +20,12 @@ All notable changes to Memory Indexer are documented here.
 - **Breaking by observation**: **a new value of a profile fact no longer carries the old value's metadata.** `ArchiveAndUpdateAsync` and
   `CreateSupersedingVersion` copied all of it, so the new value kept the old one's `object`, entities and evidence. Only `subject` and
   `predicate` stay; the rest is on the old version. Migration: set other metadata on the new entry again.
-- **Breaking by observation**: **a merge, summary or split stays in the namespace and scope of the memories it is made from.** It was
+- **Breaking by observation**: **a merge, summary, split or reflection stays in the namespace and scope of the memories it is made from.** It was
   stored in no namespace and in session scope, so a namespace recall missed it, and `ForgetSessionAsync` deleted one made from
   user-scoped memories. Memories of different namespaces give one in none; of different scopes, the widest.
+- **Breaking by observation**: **`ForgetSessionAsync` also removes every memory made from one of the session's**, so a merge, summary or
+  reflection that mixes them with user-scoped or other sessions' memories goes whole. One in user scope
+  would have kept the session's text. Nothing to migrate.
 - **Breaking** for code compiled against `SimpleMemoryService` or `ConflictResolutionTools`: their constructors take more services. Migration:
   recompile; code that creates `ConflictResolutionTools` itself passes an `IMemoryPrimitives`.
 
@@ -32,7 +35,7 @@ All notable changes to Memory Indexer are documented here.
 - **Forgotten and deleted text does not come back.** The turns waiting for the next session summary were kept in the process, so after
   `ForgetUserAsync`, `ForgetSessionAsync` or a delete the summary wrote their text into the store again. Forgetting and deleting now
   take them out of working memory and that state, and the two forget calls drop buffered turns. `ForgetUserAsync` also deletes the
-  user's profile snapshots. A promotion, summary, merge or fact extraction already under way is waited for: it stored the text after the
+  user's profile snapshots. A promotion, summary, merge, fact extraction or retention run already under way is waited for: it stored the text after the
   forget had returned. `OptimizedRecallService` no longer answers from its cache with a memory that is gone. **Breaking** for implementers of `IShortTermMemoryOrchestrator`: add `RemoveMemories(userId, match)`.
 - **`ForgetNamespaceAsync` removes the whole namespace.** It deleted the results of a search (at most 10,000), and left locked and
   soft-deleted memories. It now lists the store and removes them too, as `ForgetSessionAsync` does, with every memory made from one.

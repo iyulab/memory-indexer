@@ -284,22 +284,14 @@ public sealed partial class SimpleMemoryService : IMemoryService
         bool InSession(MemoryUnit m) => m.SessionId == sessionId && m.Scope is Scope.Session or Scope.Topic;
         await DropPendingAsync(userId, item => item.SessionId == sessionId, InSession, cancellationToken);
 
-        // The session's Session- and Topic-scoped memories, listed by the store itself — every one, soft-deleted ones included.
-        // A search was used before: it is capped, ranked and skips what does not score, so «forget» left memories behind.
-        // Checked again here: a store of the application's own that ignored a filter must not make forgetting a session
-        // delete the user's User-scoped memories or another session's.
-        var sessionMemories = (await _store.GetAllAsync(userId, new MemoryFilterOptions
-        {
-            SessionId = sessionId,
-            Scopes = [Scope.Session, Scope.Topic],
-            IncludeDeleted = true
-        }, cancellationToken))
-            .Where(InSession)
-            .ToList();
+        // Listed by the store itself, soft-deleted ones included: a search is capped, ranked and skips what does not score.
+        // With what was made from them: a merge or summary with a User-scoped memory is User-scoped and still holds their text
+        var all = await _store.GetAllAsync(userId, new MemoryFilterOptions { IncludeDeleted = true }, cancellationToken);
+        var sessionMemories = MemorySources.WithDerived(all, InSession);
 
         LogFoundSessionMemories(_logger, sessionMemories.Count);
 
-        var deleted = await RemoveForGoodAsync(userId, sessionMemories, cancellationToken);
+        var deleted = await RemoveForGoodAsync(userId, [.. sessionMemories.Reverse()], cancellationToken);
 
         LogDeletedSessionMemories(_logger, deleted);
     }

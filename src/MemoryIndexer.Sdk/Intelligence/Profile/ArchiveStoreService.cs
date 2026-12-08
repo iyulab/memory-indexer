@@ -245,6 +245,7 @@ public sealed partial class ArchiveStoreService : IArchiveStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
+        using var gate = await UserGate.Profile.EnterAsync(userId, cancellationToken);
         var count = await _store.DeleteByUserAsync(ArchiveUserKey.For(userId), hardDelete: true, cancellationToken);
         if (count > 0)
         {

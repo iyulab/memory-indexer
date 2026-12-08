@@ -391,6 +391,7 @@ public sealed partial class SleepBasedConsolidator : IMemoryConsolidator
             UpdatedAt = DateTime.UtcNow,
             UserId = memories.First().UserId,
             Namespace = MemorySources.SharedNamespace([.. memories]),
+            Scope = memories.Max(m => m.Scope),
             Metadata = new Dictionary<string, string>
             {
                 ["source_type"] = "reflection",
@@ -439,6 +440,7 @@ public sealed partial class SleepBasedConsolidator : IMemoryConsolidator
             UpdatedAt = DateTime.UtcNow,
             UserId = importantMemories.First().UserId,
             Namespace = MemorySources.SharedNamespace([.. importantMemories]),
+            Scope = importantMemories.Max(m => m.Scope),
             Metadata = new Dictionary<string, string>
             {
                 ["source_type"] = "cross_topic_reflection",

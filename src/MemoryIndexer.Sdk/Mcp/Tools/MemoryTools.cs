@@ -358,7 +358,7 @@ public sealed class MemoryTools(
         {
             Success = true,
             Removed = removed,
-            Message = removed == 0 ? "Nothing was stored with that sourceRef" : $"Removed {removed} memories and profile facts"
+            Message = removed == 0 ? "No stored memory or profile fact names that sourceRef" : $"Removed {removed} memories and profile facts"
         };
     }
 

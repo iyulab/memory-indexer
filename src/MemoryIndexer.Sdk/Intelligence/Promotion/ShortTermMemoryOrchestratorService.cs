@@ -191,6 +191,7 @@ public sealed partial class ShortTermMemoryOrchestratorService : IShortTermMemor
                 UserId = userId,
                 SessionId = state.SessionId,
                 Namespace = MemorySources.SharedNamespace(memoriesToArchive),
+                Scope = memoriesToArchive.Max(m => m.Scope),
                 Embedding = summaryEmbedding,
                 Type = MemoryType.Semantic, // Summarized content becomes semantic
                 Tier = Tier.Long,

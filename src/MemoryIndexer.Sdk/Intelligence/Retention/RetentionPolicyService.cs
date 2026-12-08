@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using MemoryIndexer.Interfaces;
+using MemoryIndexer.Services;
 
 namespace MemoryIndexer.Sdk.Intelligence.Retention;
 
@@ -81,6 +82,8 @@ public class RetentionPolicyService : IRetentionPolicyService
 
         var sw = Stopwatch.StartNew();
 
+        // Entries are read here and written below: a forget in between would see its facts written again
+        using var gate = await UserGate.Memories.EnterAsync(userId, cancellationToken);
         var entries = await _archiveStore.GetAllAsync(userId, cancellationToken);
         var decisions = _policy.EvaluateAll(entries);
 

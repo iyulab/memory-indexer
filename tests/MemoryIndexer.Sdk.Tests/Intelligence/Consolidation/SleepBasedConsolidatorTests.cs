@@ -142,7 +142,7 @@ public sealed class SleepBasedConsolidatorTests
         {
             new() { Id = Guid.NewGuid(), Content = "Auth memory 1", Topics = ["authentication"], UserId = "u1", ImportanceScore = 0.7f },
             new() { Id = Guid.NewGuid(), Content = "Auth memory 2", Topics = ["authentication"], UserId = "u1", ImportanceScore = 0.8f },
-            new() { Id = Guid.NewGuid(), Content = "Auth memory 3", Topics = ["authentication"], UserId = "u1", ImportanceScore = 0.6f }
+            new() { Id = Guid.NewGuid(), Content = "Auth memory 3", Topics = ["authentication"], UserId = "u1", Scope = Scope.User, ImportanceScore = 0.6f }
         };
 
         _embeddingService.GenerateEmbeddingAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -154,6 +154,7 @@ public sealed class SleepBasedConsolidatorTests
         // Assert
         Assert.NotEmpty(result);
         Assert.All(result, r => Assert.Equal(MemoryType.Reflection, r.Type));
+        Assert.All(result, r => Assert.Equal(Scope.User, r.Scope));
     }
 
     [Fact]
@@ -162,7 +163,7 @@ public sealed class SleepBasedConsolidatorTests
         // Arrange
         var memories = new List<MemoryUnit>
         {
-            new() { Id = Guid.NewGuid(), Content = "Important 1", Topics = ["auth"], UserId = "u1", ImportanceScore = 0.9f },
+            new() { Id = Guid.NewGuid(), Content = "Important 1", Topics = ["auth"], UserId = "u1", Scope = Scope.User, ImportanceScore = 0.9f },
             new() { Id = Guid.NewGuid(), Content = "Important 2", Topics = ["security"], UserId = "u1", ImportanceScore = 0.85f },
             new() { Id = Guid.NewGuid(), Content = "Important 3", Topics = ["access"], UserId = "u1", ImportanceScore = 0.8f }
         };
@@ -177,7 +178,7 @@ public sealed class SleepBasedConsolidatorTests
         Assert.NotEmpty(result);
         var crossTopicReflection = result.FirstOrDefault(r =>
             r.Metadata != null && r.Metadata.ContainsKey("source_type") && r.Metadata["source_type"] == "cross_topic_reflection");
-        Assert.NotNull(crossTopicReflection);
+        Assert.Equal(Scope.User, crossTopicReflection?.Scope);
     }
 
     #endregion
