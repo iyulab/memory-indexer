@@ -24,6 +24,10 @@ public sealed partial class SimpleMemoryService : IMemoryService
     private readonly IMemoryClassifier _classifier;
     private readonly IScopeManager _scopeManager;
     private readonly IArchiveStore? _archive;
+    private readonly IProfileSnapshotService? _snapshots;
+    private readonly IBuffer? _buffer;
+    private readonly IShortTermMemory? _workingMemory;
+    private readonly IShortTermMemoryOrchestrator? _workingState;
     private readonly ILogger<SimpleMemoryService> _logger;
 
     // Implicit session tracking for zero-config (Level 0) calls. The service is a singleton, so concurrent callers share it.
@@ -35,13 +39,21 @@ public sealed partial class SimpleMemoryService : IMemoryService
         IScopeManager scopeManager,
         IMemoryStore store,
         ILogger<SimpleMemoryService> logger,
-        IArchiveStore? archive = null)
+        IArchiveStore? archive = null,
+        IProfileSnapshotService? snapshots = null,
+        IBuffer? buffer = null,
+        IShortTermMemory? workingMemory = null,
+        IShortTermMemoryOrchestrator? workingState = null)
     {
         _primitives = primitives;
         _store = store;
         _classifier = classifier;
         _scopeManager = scopeManager;
         _archive = archive;
+        _snapshots = snapshots;
+        _buffer = buffer;
+        _workingMemory = workingMemory;
+        _workingState = workingState;
         _logger = logger;
     }
 
@@ -223,6 +235,15 @@ public sealed partial class SimpleMemoryService : IMemoryService
 
         LogForgetUserAsync(_logger, userId);
 
+        // What the process still holds goes first: a promotion running later would write it to the store again
+        if (_buffer is not null)
+        {
+            await _buffer.ClearAsync(userId, cancellationToken);
+        }
+
+        _workingState?.ClearState(userId);
+        await DropFromWorkingMemoryAsync(userId, static _ => true, cancellationToken);
+
         // Every memory of the user, locked ones included, removed from the store itself — not the results of a search,
         // which is capped and ranked and skips what it does not match
         var deleted = await _store.DeleteByUserAsync(userId, hardDelete: true, cancellationToken);
@@ -231,6 +252,14 @@ public sealed partial class SimpleMemoryService : IMemoryService
         if (_archive is not null)
         {
             await _archive.RemoveAllAsync(userId, cancellationToken);
+        }
+
+        if (_snapshots is not null)
+        {
+            foreach (var snapshot in await _snapshots.ListSnapshotsAsync(userId, int.MaxValue, cancellationToken))
+            {
+                await _snapshots.DeleteSnapshotAsync(userId, snapshot.Id, cancellationToken);
+            }
         }
 
         // Remove implicit session
@@ -250,6 +279,9 @@ public sealed partial class SimpleMemoryService : IMemoryService
 
         LogForgetSessionAsync(_logger, userId, sessionId);
 
+        bool InSession(MemoryUnit m) => m.SessionId == sessionId && m.Scope is Scope.Session or Scope.Topic;
+        await DropPendingAsync(userId, item => item.SessionId == sessionId, InSession, cancellationToken);
+
         // The session's Session- and Topic-scoped memories, listed by the store itself — every one, soft-deleted ones included.
         // A search was used before: it is capped, ranked and skips what does not score, so «forget» left memories behind.
         // Checked again here: a store of the application's own that ignored a filter must not make forgetting a session
@@ -260,28 +292,12 @@ public sealed partial class SimpleMemoryService : IMemoryService
             Scopes = [Scope.Session, Scope.Topic],
             IncludeDeleted = true
         }, cancellationToken))
-            .Where(m => m.SessionId == sessionId && m.Scope is Scope.Session or Scope.Topic)
+            .Where(InSession)
             .ToList();
 
         LogFoundSessionMemories(_logger, sessionMemories.Count);
 
-        var deleted = 0;
-        foreach (var memory in sessionMemories)
-        {
-            // Forgetting removes the text (a soft delete only hides it), locked memories included. A memory already
-            // soft-deleted is invisible to the primitives, so the store removes it directly.
-            var removed = memory.IsDeleted
-                ? await _store.DeleteAsync(userId, memory.Id, hardDelete: true, cancellationToken)
-                : await _primitives.DeleteAsync(new DeleteRequest
-                {
-                    UserId = userId,
-                    MemoryId = memory.Id,
-                    HardDelete = true,
-                    ForceLocked = true
-                }, cancellationToken);
-            if (removed)
-                deleted++;
-        }
+        var deleted = await RemoveForGoodAsync(userId, sessionMemories, cancellationToken);
 
         LogDeletedSessionMemories(_logger, deleted);
     }
@@ -297,32 +313,89 @@ public sealed partial class SimpleMemoryService : IMemoryService
 
         LogForgetNamespaceAsync(_logger, userId, @namespace);
 
-        var retrieveRequest = new RetrieveRequest
+        bool InNamespace(MemoryUnit m) => m.Namespace == @namespace;
+        await DropPendingAsync(userId, static _ => false, InNamespace, cancellationToken);
+
+        // Listed by the store and checked again, for the reasons ForgetSessionAsync gives
+        var memories = (await _store.GetAllAsync(userId, new MemoryFilterOptions
         {
-            UserId = userId,
             Namespace = @namespace,
-            Query = "*",
-            Limit = 10000,
-            MinScore = 0.0f
-        };
+            IncludeDeleted = true
+        }, cancellationToken))
+            .Where(InNamespace)
+            .ToList();
 
-        var results = await _primitives.RetrieveAsync(retrieveRequest, cancellationToken);
+        var deleted = await RemoveForGoodAsync(userId, memories, cancellationToken);
 
-        foreach (var result in results)
-        {
-            var deleteRequest = new DeleteRequest
-            {
-                UserId = userId,
-                MemoryId = result.Memory.Id,
-                HardDelete = true
-            };
-            await _primitives.DeleteAsync(deleteRequest, cancellationToken);
-        }
-
-        LogDeletedNamespaceMemories(_logger, results.Count, @namespace);
+        LogDeletedNamespaceMemories(_logger, deleted, @namespace);
     }
 
     #region Helper Methods
+
+    /// <summary>
+    /// Removes memories with their text (a soft delete only hides it), locked ones included, and returns how many went.
+    /// </summary>
+    private async Task<int> RemoveForGoodAsync(
+        string userId, IReadOnlyCollection<MemoryUnit> memories, CancellationToken cancellationToken)
+    {
+        // A memory soft-deleted as a merge's or summary's source can still be in the working state
+        var ids = memories.Select(m => m.Id).ToHashSet();
+        _workingState?.RemoveMemories(userId, m => ids.Contains(m.Id));
+
+        var removed = 0;
+        foreach (var memory in memories)
+        {
+            // One already soft-deleted is invisible to the primitives, so the store removes it directly
+            var gone = memory.IsDeleted
+                ? await _store.DeleteAsync(userId, memory.Id, hardDelete: true, cancellationToken)
+                : await _primitives.DeleteAsync(new DeleteRequest
+                {
+                    UserId = userId,
+                    MemoryId = memory.Id,
+                    HardDelete = true,
+                    ForceLocked = true
+                }, cancellationToken);
+            if (gone)
+                removed++;
+        }
+
+        return removed;
+    }
+
+    /// <summary>
+    /// Drops what the process holds and has not written to the store yet - buffered turns, working memory, the turns the next
+    /// session summary is made from - so a promotion running later does not bring forgotten text back.
+    /// </summary>
+    private async Task DropPendingAsync(
+        string userId, Func<SensoryMemory, bool> turn, Func<MemoryUnit, bool> memory, CancellationToken cancellationToken)
+    {
+        if (_buffer is not null && (await _buffer.GetPendingAsync(userId, cancellationToken)).Any(turn))
+        {
+            var pending = await _buffer.DrainAsync(userId, cancellationToken);
+            var kept = pending.Where(item => !turn(item)).ToList();
+            if (kept.Count > 0)
+            {
+                // Not cancellable: the turns that stay are out of the buffer until this returns
+                await _buffer.RestoreAsync(kept, CancellationToken.None);
+            }
+        }
+
+        _workingState?.RemoveMemories(userId, memory);
+        await DropFromWorkingMemoryAsync(userId, memory, cancellationToken);
+    }
+
+    private async Task DropFromWorkingMemoryAsync(string userId, Func<MemoryUnit, bool> match, CancellationToken cancellationToken)
+    {
+        if (_workingMemory is null)
+        {
+            return;
+        }
+
+        foreach (var memory in (await _workingMemory.GetAllAsync(cancellationToken)).Where(m => m.UserId == userId && match(m)))
+        {
+            await _workingMemory.DemoteAsync(memory.Id, cancellationToken);
+        }
+    }
 
     /// <summary>
     /// Gets or creates an implicit session ID for zero-config (Level 0) calls.

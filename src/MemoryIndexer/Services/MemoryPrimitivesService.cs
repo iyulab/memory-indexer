@@ -497,6 +497,9 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
             await _workingMemory.DemoteAsync(request.MemoryId, cancellationToken);
         }
 
+        // The next session summary must not write a deleted memory's text back
+        _orchestrator.RemoveMemories(request.UserId, m => m.Id == request.MemoryId);
+
         var deleted = await _memoryStore.DeleteAsync(request.UserId, request.MemoryId, request.HardDelete, cancellationToken);
 
         LogDeletedMemory(_logger, request.MemoryId, request.HardDelete);

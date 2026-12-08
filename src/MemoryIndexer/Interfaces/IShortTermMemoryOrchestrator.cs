@@ -78,6 +78,15 @@ public interface IShortTermMemoryOrchestrator
     /// </summary>
     /// <param name="userId">The user ID.</param>
     void ClearState(string userId);
+
+    /// <summary>
+    /// Takes memories out of a user's state, so the next session summary is not made from them - for memories that were
+    /// deleted or forgotten.
+    /// </summary>
+    /// <param name="userId">The user ID.</param>
+    /// <param name="match">Which of the recorded memories to take out.</param>
+    /// <returns>How many were taken out.</returns>
+    int RemoveMemories(string userId, Func<MemoryUnit, bool> match);
 }
 
 /// <summary>

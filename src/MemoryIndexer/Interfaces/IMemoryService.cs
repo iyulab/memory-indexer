@@ -167,6 +167,10 @@ public interface IMemoryService
     /// <param name="userId">User identifier</param>
     /// <param name="namespace">Namespace to forget</param>
     /// <param name="cancellationToken">Cancellation token</param>
+    /// <remarks>
+    /// Permanently deletes every memory in the namespace, locked and soft-deleted ones included, listed from the store (not by
+    /// a search, which is capped and skips what does not score).
+    /// </remarks>
     Task ForgetNamespaceAsync(
         string userId,
         string @namespace,

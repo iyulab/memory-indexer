@@ -292,6 +292,30 @@ public sealed partial class ShortTermMemoryOrchestratorService : IShortTermMemor
         }
     }
 
+    /// <inheritdoc />
+    public int RemoveMemories(string userId, Func<MemoryUnit, bool> match)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+
+        if (!_userStates.TryGetValue(userId, out var state))
+        {
+            return 0;
+        }
+
+        lock (state.Lock)
+        {
+            var removed = state.Memories.Where(match).ToList();
+            foreach (var memory in removed)
+            {
+                state.Memories.Remove(memory);
+                state.TurnCount--;
+                state.TotalTokens = Math.Max(0, state.TotalTokens - EstimateTokens(memory.Content));
+            }
+
+            return removed.Count;
+        }
+    }
+
     /// <summary>
     /// Synchronous trigger check (called within lock).
     /// </summary>

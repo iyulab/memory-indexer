@@ -305,7 +305,11 @@ public sealed class MemoryTools(
             memoryForTracking = await memoryStore.GetByIdAsync(indexerOptions.Value.DefaultUserId, id, cancellationToken);
         }
 
-        var deleted = await memoryService.DeleteAsync(indexerOptions.Value.DefaultUserId, id, permanent, cancellationToken);
+        // The primitives take it out of working memory too; a memory already soft-deleted is visible only to the store
+        var deleted = await memoryPrimitives.DeleteAsync(
+                new DeleteRequest { UserId = indexerOptions.Value.DefaultUserId, MemoryId = id, HardDelete = permanent, ForceLocked = true },
+                cancellationToken)
+            || await memoryService.DeleteAsync(indexerOptions.Value.DefaultUserId, id, permanent, cancellationToken);
 
         // Record deletion in usage tracker (Phase v0.6.0-γ)
         if (deleted && usageTracker != null && memoryForTracking != null)
