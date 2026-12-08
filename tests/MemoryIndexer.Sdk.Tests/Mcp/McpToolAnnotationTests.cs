@@ -21,7 +21,7 @@ public class McpToolAnnotationTests
     [
         "ApplyRetentionPolicy", "ArchiveAndUpdateFact", "ArchivalMemoryInsert", "AutoResolveContradiction", "BuildKnowledgeGraph",
         "ClearKnowledgeGraph", "ComputeImportance", "ConfirmMemory", "CreateProfileSnapshot", "DeleteMemory", "DetectCommunities",
-        "FindAndMergeDuplicates", "ImportMemories", "ManageContextWindow", "MemoryCorrect", "MemoryReplace", "MemoryUpdateConfidence",
+        "ExtractFacts", "FindAndMergeDuplicates", "ImportMemories", "ManageContextWindow", "MemoryCorrect", "MemoryReplace", "MemoryUpdateConfidence",
         "PerformReflection", "RebuildSearchIndex", "RefreshUsage", "ResolveContradiction", "StoreMemory", "UpdateMemory",
         "UpdateWorkingMemory",
     ];

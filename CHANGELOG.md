@@ -11,6 +11,8 @@ All notable changes to Memory Indexer are documented here.
   user's profile snapshots. **Breaking** for implementers of `IShortTermMemoryOrchestrator`: add `RemoveMemories(userId, match)`.
 - **`ForgetNamespaceAsync` removes the whole namespace.** It deleted the results of a search (at most 10,000), and left locked and
   soft-deleted memories. It now lists the store and removes them too, as `ForgetSessionAsync` does.
+- **The MCP tool `extract_facts` says that it writes.** It declared `ReadOnly` while it stores the certain facts in the user's profile,
+  so a client that never asks before a read let it write. **Breaking by observation**: such a client now asks.
 
 ## [v0.41.0] - 2026-12-01
 

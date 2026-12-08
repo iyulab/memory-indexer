@@ -18,8 +18,8 @@ public sealed class FactExtractionTools(IFastTrackPromoter fastTrackPromoter, IO
     /// Extract facts from conversational content.
     /// Identifies user facts (name, preferences, etc.) and determines promotion path.
     /// </summary>
-    [McpServerTool(ReadOnly = true, OpenWorld = false)]
-    [Description("Extract facts from conversational content. Identifies user facts like name, preferences, and determines whether they should be fast-tracked to long-term memory.")]
+    [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Extract facts from conversational content and store the certain ones in the user's profile. Identifies user facts like name and preferences; a fact that changed keeps its old value as history.")]
     public async Task<FactExtractionToolResult> ExtractFacts(
         [Description("The content to analyze for facts")] string content,
         [Description("User ID (default: 'default')")] string? userId = null,
