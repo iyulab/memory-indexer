@@ -19,7 +19,7 @@ separately from the model that answers.
 | Broken out by | question type — knowledge-update and temporal-reasoning are the closest public measure of conflict resolution and temporal validity |
 | Not used | the GPT-4o-judged answer score: it measures the answering model as much as the memory |
 
-A stored memory must keep the id of the session and turn it came from, so a recalled fact can be matched to the gold labels: `RememberAsync(…, sourceRef:)` stores the caller's turn id and a recalled memory hands it back as `MemoryUnit.SourceRef` (a merged or summarized memory lists its originals in `DerivedFrom`). The history's own times go in as `RememberAsync(…, occurredAt:)`, and a question asked on a past day is recalled with `RecallAsync(…, asOf:)`.
+A stored memory must keep the id of the session and turn it came from, so a recalled fact can be matched to the gold labels: `RememberAsync(…, sourceRef:)` stores the caller's turn id and a recalled memory hands it back as `MemoryUnit.SourceRef` (a merged or summarized memory lists its originals in `DerivedFrom` and their turn ids in `SourceRefs`). The history's own times go in as `RememberAsync(…, occurredAt:)`, and a question asked on a past day is recalled with `RecallAsync(…, asOf:)`.
 
 ## Considered and not chosen
 

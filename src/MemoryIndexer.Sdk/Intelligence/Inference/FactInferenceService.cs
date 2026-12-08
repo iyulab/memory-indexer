@@ -133,8 +133,12 @@ public partial class FactInferenceService : IFactInferenceEngine
                         {
                             ["inference_type"] = fact.Type.ToString(),
                             ["rule_name"] = fact.RuleName ?? "unknown",
-                            ["source_keys"] = string.Join(",", fact.SourceFactKeys)
-                        }
+                            [Profile.ArchiveStoreService.InferredFromMetadata] = string.Join(",", fact.SourceFactKeys)
+                        },
+                        SourceRefs = [.. factList
+                            .Where(f => fact.SourceFactKeys.Contains(f.Key))
+                            .SelectMany(f => f.SourceRefs)
+                            .Distinct(StringComparer.Ordinal)]
                     };
 
                     await _archiveStore.SetAsync(userId, entry, cancellationToken);

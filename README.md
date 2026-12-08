@@ -152,7 +152,7 @@ deterministic, non-semantic vectors (a startup warning is logged). Text completi
 register an `ITextCompletionService`: summaries keep the memories' own text, and LLM fact extraction
 returns nothing. `RememberAsync` itself never calls a model — it classifies a turn by rules and stores the turn's own text;
 LLM fact extraction runs only when you call it (the `extract_facts` tool — registered by the SDK's `WithAllMemoryIndexerTools()`,
-not by this server, which serves the seven memory tools of `WithMemoryTools()` — or the fast-track promoter). Without a
+not by this server, which serves the eight memory tools of `WithMemoryTools()` — or the fast-track promoter). Without a
 completion service, conflict analysis on the store path is skipped (the new memory is added) rather than logged as a failure.
 The server's `store_memory` and `recall_memory` are the SDK's `RememberAsync` and recall: an untyped turn is classified and
 small talk ("thanks!", "고마워요!") is not stored — pass `type` to keep it — and recall ranks with the same recency, read from
@@ -206,6 +206,10 @@ await memoryService.RememberAsync("user123", sessionId: null, "My car plate is 1
 // and the log's own id for it, which a recalled memory hands back as SourceRef
 await memoryService.RememberAsync("user123", "session-1", "I moved to Busan",
     occurredAt: DateTimeOffset.Parse("2026-05-02T09:30:00Z"), sourceRef: "conversation-7/turn-42");
+
+// Forget what that turn said — its memories, every summary or merge made from them (whole, even when other turns are in it:
+// MemoryUnit.SourceRefs lists them) and the profile facts only it stated; a fact another turn stated too stays
+int removed = await memoryService.ForgetSourceAsync("user123", "conversation-7/turn-42");
 
 // Recall — searches across all of the user's sessions in the namespace; with a sessionId, what that session stored is
 // grouped by scope and everything from earlier sessions comes back as UserMemories

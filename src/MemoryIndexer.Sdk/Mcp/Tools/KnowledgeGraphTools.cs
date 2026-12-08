@@ -23,6 +23,15 @@ public sealed class KnowledgeGraphTools
 
     private readonly string _defaultUserId;
 
+    /// <summary>Drops a user's cached graph, whose nodes carry text of the memories it was built from.</summary>
+    internal static bool DropCachedGraph(string userId)
+    {
+        lock (CacheLock)
+        {
+            return GraphCache.Remove(userId);
+        }
+    }
+
     public KnowledgeGraphTools(
         IKnowledgeGraphService knowledgeGraphService,
         IMemoryStore memoryStore,

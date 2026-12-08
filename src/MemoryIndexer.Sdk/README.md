@@ -66,8 +66,8 @@ await host.RunAsync();
 
 ## MCP Tools
 
-- `WithMemoryTools()` registers the seven memory tools — `store_memory`, `recall_memory`, `get_memory`, `get_all_memories`,
-  `update_memory`, `delete_memory`, `confirm_memory` — and is what the bundled `memory-indexer` server serves.
+- `WithMemoryTools()` registers the eight memory tools — `store_memory`, `recall_memory`, `get_memory`, `get_all_memories`,
+  `update_memory`, `delete_memory`, `forget_source`, `confirm_memory` — and is what the bundled `memory-indexer` server serves.
   `store_memory` and `recall_memory` are `IMemoryService.RememberAsync` and the SDK's recall (classification, small-talk
   drop, recency read from `occurredAt`).
 - `WithAllMemoryIndexerTools()` adds every other tool class: knowledge graph and graph traversal, fact extraction and

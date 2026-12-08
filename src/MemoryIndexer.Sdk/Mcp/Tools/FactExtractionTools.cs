@@ -25,6 +25,7 @@ public sealed class FactExtractionTools(IFastTrackPromoter fastTrackPromoter, IO
         [Description("User ID (default: 'default')")] string? userId = null,
         [Description("Session ID for context")] string? sessionId = null,
         [Description("Speaker role: user, assistant, system")] string? role = null,
+        [Description("Id of the message or turn the content comes from, so the facts can be forgotten by that id later (forget_source)")] string? sourceRef = null,
         CancellationToken cancellationToken = default)
     {
         userId ??= options.Value.DefaultUserId;
@@ -34,6 +35,7 @@ public sealed class FactExtractionTools(IFastTrackPromoter fastTrackPromoter, IO
             Content = content,
             UserId = userId,
             SessionId = sessionId,
+            SourceRef = sourceRef,
             Role = role
         };
 

@@ -301,4 +301,9 @@ public class ExportedFact
     /// Source sessions where this fact was mentioned.
     /// </summary>
     public IReadOnlyList<string>? SourceSessions { get; set; }
+
+    /// <summary>
+    /// The sources that stated this fact (<see cref="SemanticStoreEntry.SourceRefs"/>).
+    /// </summary>
+    public IReadOnlyList<string>? SourceRefs { get; set; }
 }

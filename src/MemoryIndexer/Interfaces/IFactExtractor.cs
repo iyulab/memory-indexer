@@ -63,6 +63,12 @@ public sealed class FactExtractionContext
     public string? SessionId { get; init; }
 
     /// <summary>
+    /// The caller's id for the content, such as a message or turn id. A fact promoted to the profile keeps it
+    /// (<see cref="SemanticStoreEntry.SourceRefs"/>), so <see cref="IMemoryService.ForgetSourceAsync"/> finds the fact.
+    /// </summary>
+    public string? SourceRef { get; init; }
+
+    /// <summary>
     /// Role of the speaker (user, assistant, system).
     /// Facts from user role have higher confidence.
     /// </summary>

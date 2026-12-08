@@ -331,6 +331,7 @@ method names in snake_case:
 | `get_all_memories` | List with filters |
 | `update_memory` | Update content/importance |
 | `delete_memory` | Soft or hard delete |
+| `forget_source` | Permanently remove what one message said (`store_memory`'s `sourceRef`), with what was made from it |
 | `confirm_memory` | Confirm memory (increments ConfirmCount for Archive eligibility) |
 
 `WithAllMemoryIndexerTools()` registers every tool class the SDK ships, these included; each `With…Tools()` extension in

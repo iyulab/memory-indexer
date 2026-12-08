@@ -378,7 +378,7 @@ public sealed partial class SleepBasedConsolidator : IMemoryConsolidator
         // Generate embedding for reflection
         var embedding = await _embeddingService.GenerateEmbeddingAsync(reflectionContent, cancellationToken);
 
-        return new MemoryUnit
+        var reflection = new MemoryUnit
         {
             Id = Guid.NewGuid(),
             Content = reflectionContent,
@@ -398,6 +398,8 @@ public sealed partial class SleepBasedConsolidator : IMemoryConsolidator
                 ["source_ids"] = string.Join(",", memories.Select(m => m.Id))
             }
         };
+        reflection.AddSourceRefs(MemorySources.Of(memories));
+        return reflection;
     }
 
     private async Task<MemoryUnit?> GenerateCrossTopicReflectionAsync(
@@ -423,7 +425,7 @@ public sealed partial class SleepBasedConsolidator : IMemoryConsolidator
 
         var embedding = await _embeddingService.GenerateEmbeddingAsync(reflectionContent, cancellationToken);
 
-        return new MemoryUnit
+        var reflection = new MemoryUnit
         {
             Id = Guid.NewGuid(),
             Content = reflectionContent,
@@ -442,6 +444,8 @@ public sealed partial class SleepBasedConsolidator : IMemoryConsolidator
                 ["source_ids"] = string.Join(",", importantMemories.Select(m => m.Id))
             }
         };
+        reflection.AddSourceRefs(MemorySources.Of(importantMemories));
+        return reflection;
     }
 
     private static string GenerateMergedContent(MemoryUnit primary, List<MemoryUnit> toMerge)

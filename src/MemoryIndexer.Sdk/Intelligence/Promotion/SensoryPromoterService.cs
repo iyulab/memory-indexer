@@ -176,6 +176,12 @@ public sealed partial class SensoryPromoterService : ISensoryPromoter
             ];
         }
 
+        var itemOf = new Dictionary<ConversationMessage, SensoryMemory>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < messages.Count; i++)
+        {
+            itemOf[messages[i]] = items[i];
+        }
+
         LogCreatedSegmentCountTopicSegmentsItemCount(_logger, segments.Count, items.Count);
 
         // Create MemoryUnits for each topic segment
@@ -228,6 +234,12 @@ public sealed partial class SensoryPromoterService : ISensoryPromoter
                     ["roles"] = string.Join(",", uniqueRoles) // All roles in segment
                 }
             };
+
+            // The sources of the turns in this segment; of every turn when the segmenter did not hand back the messages it got
+            var turns = segment.Messages.Count > 0 && segment.Messages.TrueForAll(itemOf.ContainsKey)
+                ? segment.Messages.Select(m => itemOf[m])
+                : items;
+            memory.AddSourceRefs(turns.SelectMany(t => MemorySources.Read(t.Metadata)));
 
             // Promote to working memory
             var evicted = await _workingMemory.PromoteAsync(memory, cancellationToken);

@@ -39,6 +39,7 @@ public sealed class MemoryTools(
     /// <param name="sessionId">Optional session ID to group related memories.</param>
     /// <param name="namespace">Optional namespace for memory isolation (e.g. a workspace or project id).</param>
     /// <param name="occurredAt">Optional ISO 8601 time the content was said or happened, when that is not now.</param>
+    /// <param name="sourceRef">Optional id of the message or turn the content comes from; <c>forget_source</c> takes it.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Result with the stored memory ID.</returns>
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
@@ -51,6 +52,7 @@ public sealed class MemoryTools(
         [Description("Session ID to group related memories")] string? sessionId = null,
         [Description("Namespace for memory isolation (e.g., workspace or project ID)")] string? @namespace = null,
         [Description("When the content was said or happened, as an ISO 8601 time (e.g. 2026-05-02T09:30:00Z), if not now - for a conversation imported from a log")] string? occurredAt = null,
+        [Description("Id of the message or turn the content comes from, so it can be forgotten by that id later (forget_source)")] string? sourceRef = null,
         CancellationToken cancellationToken = default)
     {
         DateTimeOffset? occurred = null;
@@ -96,6 +98,7 @@ public sealed class MemoryTools(
             occurredAt: occurred,
             importance: importance,
             metadata: metadata,
+            sourceRef: sourceRef,
             cancellationToken: cancellationToken);
 
         if (memory is null)
@@ -329,6 +332,37 @@ public sealed class MemoryTools(
     }
 
     /// <summary>
+    /// Forgets everything one message or turn said.
+    /// </summary>
+    /// <param name="sourceRef">The id the content was stored with (<c>sourceRef</c>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>How many memories and profile facts were removed.</returns>
+    [McpServerTool(ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
+    [Description("Permanently forget what one message or turn said: the memories stored with that sourceRef, the summaries and merges made from them (whole, even when other messages are in them), and the profile facts only it stated. Cannot be undone.")]
+    public async Task<ForgetSourceResult> ForgetSource(
+        [Description("The sourceRef the content was stored with, exactly")] string sourceRef,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sourceRef))
+        {
+            return new ForgetSourceResult { Success = false, Message = "sourceRef is empty" };
+        }
+
+        var userId = indexerOptions.Value.DefaultUserId;
+        var removed = await sdkMemory.ForgetSourceAsync(userId, sourceRef, cancellationToken);
+
+        // Built from the memories, and kept until it is rebuilt
+        KnowledgeGraphTools.DropCachedGraph(userId);
+
+        return new ForgetSourceResult
+        {
+            Success = true,
+            Removed = removed,
+            Message = removed == 0 ? "Nothing was stored with that sourceRef" : $"Removed {removed} memories and profile facts"
+        };
+    }
+
+    /// <summary>
     /// Gets detailed information about a specific memory.
     /// </summary>
     /// <param name="memoryId">The ID of the memory to retrieve.</param>
@@ -476,6 +510,13 @@ public sealed class GetAllMemoriesResult
 public sealed class UpdateMemoryResult
 {
     public bool Success { get; set; }
+    public string? Message { get; set; }
+}
+
+public sealed class ForgetSourceResult
+{
+    public bool Success { get; set; }
+    public int Removed { get; set; }
     public string? Message { get; set; }
 }
 

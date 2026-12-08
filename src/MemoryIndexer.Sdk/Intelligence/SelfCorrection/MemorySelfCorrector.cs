@@ -862,8 +862,12 @@ public sealed partial class MemorySelfCorrector : IMemorySelfCorrector
             Tier = Tier.Archive,
             Stability = memory.Stability,
             CreatedAt = memory.CreatedAt,
-            UpdatedAt = DateTime.UtcNow
+            UpdatedAt = DateTime.UtcNow,
+            Namespace = memory.Namespace,
+            Scope = memory.Scope,
+            Metadata = new Dictionary<string, string> { ["source_ids"] = memory.Id.ToString() }
         };
+        backup.AddSourceRefs(memory.SourceRefs);
 
         await _memoryStore.StoreAsync(backup, cancellationToken);
         return backup.Id;
@@ -1045,8 +1049,13 @@ public sealed partial class MemorySelfCorrector : IMemorySelfCorrector
             Tier = Tier.Long,
             Stability = MemoryStability.Volatile,
             CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            UpdatedAt = DateTime.UtcNow,
+            Metadata = new Dictionary<string, string>
+            {
+                ["source_ids"] = $"{contradiction.Memory1.Id},{contradiction.Memory2.Id}"
+            }
         };
+        mergedMemory.AddSourceRefs(MemorySources.Of([contradiction.Memory1, contradiction.Memory2]));
 
         await _memoryStore.StoreAsync(mergedMemory, cancellationToken);
 

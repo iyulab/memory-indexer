@@ -213,6 +213,30 @@ public sealed class MemoryUnit
     public string? SourceRef => Metadata?.GetValueOrDefault(SourceRefKey);
 
     /// <summary>
+    /// The <see cref="Metadata"/> key that holds the sources a memory took over from others: a JSON array of strings.
+    /// </summary>
+    public const string SourceRefsKey = "source_refs";
+
+    /// <summary>
+    /// Every source whose text went into this memory: its own <see cref="SourceRef"/> and, for a summary, merge, reflection or
+    /// other memory made from memories, theirs. <see cref="Interfaces.IMemoryService.ForgetSourceAsync"/> finds memories by it.
+    /// Empty when none was given.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> SourceRefs => MemorySources.Read(Metadata);
+
+    /// <summary>
+    /// Adds sources to <see cref="SourceRefs"/> - for an application that makes a memory of its own out of others.
+    /// </summary>
+    /// <param name="sourceRefs">The sources whose text this memory holds, such as the <see cref="SourceRefs"/> of the memories
+    /// it was made from.</param>
+    public void AddSourceRefs(IEnumerable<string> sourceRefs)
+    {
+        ArgumentNullException.ThrowIfNull(sourceRefs);
+        MemorySources.Add(Metadata ??= [], sourceRefs);
+    }
+
+    /// <summary>
     /// The memories this one was made from: a summary's (<c>summary_of</c>), a merge's (<c>merged_from</c>) or a reflection's
     /// (<c>source_ids</c>) sources, as recorded in <see cref="Metadata"/>. Empty for a memory stored as given.
     /// </summary>

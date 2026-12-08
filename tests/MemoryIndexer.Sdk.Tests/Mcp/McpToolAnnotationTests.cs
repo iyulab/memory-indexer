@@ -21,7 +21,7 @@ public class McpToolAnnotationTests
     [
         "ApplyRetentionPolicy", "ArchiveAndUpdateFact", "ArchivalMemoryInsert", "AutoResolveContradiction", "BuildKnowledgeGraph",
         "ClearKnowledgeGraph", "ComputeImportance", "ConfirmMemory", "CreateProfileSnapshot", "DeleteMemory", "DetectCommunities",
-        "ExtractFacts", "FindAndMergeDuplicates", "ImportMemories", "ManageContextWindow", "MemoryCorrect", "MemoryReplace", "MemoryUpdateConfidence",
+        "ExtractFacts", "FindAndMergeDuplicates", "ForgetSource", "ImportMemories", "ManageContextWindow", "MemoryCorrect", "MemoryReplace", "MemoryUpdateConfidence",
         "PerformReflection", "RebuildSearchIndex", "RefreshUsage", "ResolveContradiction", "StoreMemory", "UpdateMemory",
         "UpdateWorkingMemory",
     ];
@@ -30,7 +30,7 @@ public class McpToolAnnotationTests
     private static readonly string[] Destructive =
     [
         "ApplyRetentionPolicy", "AutoResolveContradiction", "ClearKnowledgeGraph", "DeleteMemory", "FindAndMergeDuplicates",
-        "ImportMemories", "ManageContextWindow", "MemoryCorrect", "MemoryReplace", "MemoryUpdateConfidence", "ResolveContradiction",
+        "ForgetSource", "ImportMemories", "ManageContextWindow", "MemoryCorrect", "MemoryReplace", "MemoryUpdateConfidence", "ResolveContradiction",
         "UpdateMemory", "UpdateWorkingMemory",
     ];
 

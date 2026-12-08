@@ -4,7 +4,25 @@ All notable changes to Memory Indexer are documented here.
 
 ## [Unreleased]
 
+### Added
+- **What one message said can be forgotten: `IMemoryService.ForgetSourceAsync(userId, sourceRef)`.** It permanently deletes the memories
+  stored with that `sourceRef` in every session and namespace, what was made from them, and the profile facts only that message stated,
+  and returns how many went. A summary or merge of several messages goes whole; a fact another message stated too stays; when the
+  current value of a fact goes, the value before it is current again. MCP: the tool `forget_source`, and `sourceRef` on `store_memory` and
+  `extract_facts`. Not found by source: a turn that repeated a stored one word for word, and summaries, backups and profile facts stored
+  by earlier versions. **Breaking** for implementers: `IMemoryService` gains this member and `IArchiveStore` gains `RemoveSourceAsync`.
+- **A memory made from others names their sources: `MemoryUnit.SourceRefs`.** Merges, summaries, session summaries, reflections, backups,
+  combined duplicates and promoted buffer turns lost the `sourceRef` of what they were made from. `AddSourceRefs` does it for a memory an
+  application makes itself. Profile facts have `SemanticStoreEntry.SourceRefs` (from `FactExtractionContext.SourceRef`), exported too.
+
+### Changed
+- **Breaking by observation**: **a new value of a profile fact no longer carries the old value's metadata.** `ArchiveAndUpdateAsync` and
+  `CreateSupersedingVersion` copied all of it, so the new value kept the old one's `object`, entities and evidence. Only `subject` and
+  `predicate` stay; the rest is on the old version. Migration: set other metadata on the new entry again.
+
 ### Fixed
+- **A profile fact archived by a retention policy keeps its metadata, sessions, version and embedding**; they were dropped.
+- **The backup a correction makes stays in the memory's namespace and scope**, so forgetting the namespace removes it.
 - **Forgotten and deleted text does not come back.** The turns waiting for the next session summary were kept in the process, so after
   `ForgetUserAsync`, `ForgetSessionAsync` or a delete the summary wrote their text into the store again. Forgetting and deleting now
   take them out of working memory and that state, and the two forget calls drop buffered turns. `ForgetUserAsync` also deletes the

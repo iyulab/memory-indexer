@@ -200,9 +200,20 @@ public sealed partial class ShortTermMemoryOrchestratorService : IShortTermMemor
                     ["archival_trigger"] = trigger.ToString(),
                     ["memory_count"] = memoriesToArchive.Count.ToString(CultureInfo.InvariantCulture),
                     ["original_tokens"] = state.TotalTokens.ToString(CultureInfo.InvariantCulture),
-                    ["summary_tokens"] = EstimateTokens(summaryContent).ToString(CultureInfo.InvariantCulture)
+                    ["summary_tokens"] = EstimateTokens(summaryContent).ToString(CultureInfo.InvariantCulture),
+                    ["source_ids"] = string.Join(",", memoriesToArchive.Select(m => m.Id))
                 }
             };
+            sessionSummary.AddSourceRefs(MemorySources.Of(memoriesToArchive));
+
+            // Forgotten or deleted while the summary was embedded: it holds their text, so the next cycle makes another one
+            lock (state.Lock)
+            {
+                if (!memoriesToArchive.TrueForAll(state.Memories.Contains))
+                {
+                    return WorkingArchivalResult.Empty;
+                }
+            }
 
             // Store it: before, the summary was built and its id returned, but it was never written anywhere.
             await _memoryStore.StoreAsync(sessionSummary, cancellationToken);

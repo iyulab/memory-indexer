@@ -115,6 +115,21 @@ public interface IArchiveStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Takes a source out of a user's profile (<see cref="SemanticStoreEntry.SourceRefs"/>). A fact only that source stated is
+    /// removed, whether it is the current value or history; a fact another source stated too stays and no longer names it; a
+    /// fact inferred from a removed one is removed. When the current value goes and an older value from elsewhere remains, that
+    /// value is current again.
+    /// </summary>
+    /// <param name="userId">The user ID.</param>
+    /// <param name="sourceRef">The source, compared exactly.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The number of facts removed.</returns>
+    Task<int> RemoveSourceAsync(
+        string userId,
+        string sourceRef,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Searches semantic entries by content similarity.
     /// </summary>
     /// <param name="userId">The user ID.</param>
@@ -229,6 +244,13 @@ public sealed class SemanticStoreEntry
     public List<string> SourceSessions { get; init; } = [];
 
     /// <summary>
+    /// The sources that stated this value (the caller's message or turn ids, as <see cref="Models.MemoryUnit.SourceRef"/>).
+    /// Empty when any statement of it came without one: no source can then take the fact away
+    /// (<see cref="IArchiveStore.RemoveSourceAsync"/>).
+    /// </summary>
+    public List<string> SourceRefs { get; init; } = [];
+
+    /// <summary>
     /// When this entry was first created.
     /// </summary>
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
@@ -332,8 +354,37 @@ public sealed class SemanticStoreEntry
             SupersedesKey = Key,
             Version = Version + 1,
             IsActive = true,
-            Metadata = new Dictionary<string, string>(Metadata)
+            Metadata = MetadataOfKey()
         };
+    }
+
+    /// <summary>
+    /// The metadata a new value keeps: what the key is about. The rest describes the old value - its object, entities and
+    /// evidence - and stays with it.
+    /// </summary>
+    internal Dictionary<string, string> MetadataOfKey() =>
+        Metadata.Where(pair => pair.Key is "subject" or "predicate").ToDictionary(pair => pair.Key, pair => pair.Value);
+
+    /// <summary>
+    /// Records that the value was stated again, by these sources (none: by a caller that gave no source).
+    /// </summary>
+    /// <returns>Whether <see cref="SourceRefs"/> changed.</returns>
+    internal bool NoteStatement(IReadOnlyCollection<string> sourceRefs)
+    {
+        if (SourceRefs.Count == 0)
+        {
+            return false;
+        }
+
+        if (sourceRefs.Count == 0)
+        {
+            SourceRefs.Clear();
+            return true;
+        }
+
+        var added = sourceRefs.Except(SourceRefs, StringComparer.Ordinal).ToList();
+        SourceRefs.AddRange(added);
+        return added.Count > 0;
     }
 }
 

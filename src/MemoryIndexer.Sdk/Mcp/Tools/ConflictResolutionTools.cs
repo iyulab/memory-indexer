@@ -281,13 +281,17 @@ public sealed class ConflictResolutionTools
 
             if (resolution.MergedItem != null)
             {
+                // It holds the conflicting memory's text
+                var merged = new MemoryUnit { Metadata = new Dictionary<string, string>(resolution.MergedItem.Metadata ?? []) };
+                merged.AddSourceRefs(analysis.ConflictingItem?.SourceRefs ?? []);
+
                 var stored = await _memoryService.StoreAsync(
                     _defaultUserId,
                     resolution.MergedItem.Content,
                     resolution.MergedItem.Type,
                     null, // sessionId
                     resolution.MergedItem.ImportanceScore,
-                    null, // metadata
+                    merged.Metadata,
                     @namespace: null,
                     cancellationToken: cancellationToken);
                 result.ActionsApplied = (result.ActionsApplied ?? []).Concat(

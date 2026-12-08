@@ -146,7 +146,9 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
                             MemoryId = dupCheck.ExistingMemory.Id,
                             Content = request.Content,
                             RegenerateEmbedding = true
-                        }, cancellationToken) ?? dupCheck.ExistingMemory;
+                        },
+                        memory => MemorySources.Replace(memory, WithSourceRef(request.Metadata ?? [], request.SourceRef)),
+                        cancellationToken) ?? dupCheck.ExistingMemory;
 
                     case DuplicateAction.Merge:
                         LogMergingWithExisting(_logger, dupCheck.ExistingMemory!.Id);
@@ -264,7 +266,11 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
     }
 
     /// <inheritdoc />
-    public async Task<MemoryUnit?> UpdateAsync(UpdateRequest request, CancellationToken cancellationToken = default)
+    public Task<MemoryUnit?> UpdateAsync(UpdateRequest request, CancellationToken cancellationToken = default)
+        => UpdateAsync(request, alsoChange: null, cancellationToken);
+
+    private async Task<MemoryUnit?> UpdateAsync(
+        UpdateRequest request, Action<MemoryUnit>? alsoChange, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -315,6 +321,7 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
             }
         }
 
+        alsoChange?.Invoke(memory);
         memory.MarkUpdated();
 
         await _memoryStore.UpdateAsync(memory, cancellationToken);
@@ -453,6 +460,7 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
             RetentionScore = memories.Max(m => m.RetentionScore)
         };
 
+        mergedMemory.AddSourceRefs(MemorySources.Of(memories));
         var stored = await _memoryStore.StoreAsync(mergedMemory, cancellationToken);
 
         // Delete sources if requested
@@ -820,6 +828,7 @@ public sealed partial class MemoryPrimitivesService : IMemoryPrimitives
             RetentionScore = 1.0f
         };
 
+        summaryMemory.AddSourceRefs(MemorySources.Of(memories));
         var stored = await _memoryStore.StoreAsync(summaryMemory, cancellationToken);
 
         // Delete sources if not preserving

@@ -330,6 +330,65 @@ public sealed partial class SimpleMemoryService : IMemoryService
         LogDeletedNamespaceMemories(_logger, deleted, @namespace);
     }
 
+    /// <inheritdoc />
+    public async Task<int> ForgetSourceAsync(
+        string userId,
+        string sourceRef,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceRef);
+
+        LogForgetSourceAsync(_logger, userId);
+
+        bool Names(IReadOnlyDictionary<string, string>? metadata) =>
+            MemorySources.Read(metadata).Contains(sourceRef, StringComparer.Ordinal);
+        await DropPendingAsync(userId, item => Names(item.Metadata), m => Names(m.Metadata), cancellationToken);
+
+        var all = await _store.GetAllAsync(userId, new MemoryFilterOptions { IncludeDeleted = true }, cancellationToken);
+
+        // Memories made from them that do not name the source themselves (stored before memories did) are followed by id
+        var forgotten = all.Where(m => Names(m.Metadata)).ToDictionary(m => m.Id);
+        bool grew;
+        do
+        {
+            grew = false;
+            foreach (var memory in all)
+            {
+                if (!forgotten.ContainsKey(memory.Id) && MemorySources.Lineage(memory).Any(forgotten.ContainsKey))
+                {
+                    forgotten[memory.Id] = memory;
+                    grew = true;
+                }
+            }
+        }
+        while (grew);
+
+        // Those first that only an id leads to: if this stops halfway, what leads to the rest is still there for the next call
+        var removed = await RemoveForGoodAsync(
+            userId, [.. forgotten.Values.Reverse().OrderBy(m => Names(m.Metadata))], cancellationToken);
+
+        if (_snapshots is not null)
+        {
+            foreach (var summary in await _snapshots.ListSnapshotsAsync(userId, int.MaxValue, cancellationToken))
+            {
+                var snapshot = await _snapshots.GetSnapshotAsync(userId, summary.Id, cancellationToken);
+                if (snapshot?.Facts.Any(f => f.SourceRefs.Contains(sourceRef)) == true)
+                {
+                    await _snapshots.DeleteSnapshotAsync(userId, summary.Id, cancellationToken);
+                }
+            }
+        }
+
+        if (_archive is not null)
+        {
+            removed += await _archive.RemoveSourceAsync(userId, sourceRef, cancellationToken);
+        }
+
+        LogForgotSource(_logger, removed, userId);
+        return removed;
+    }
+
     #region Helper Methods
 
     /// <summary>
@@ -474,4 +533,10 @@ public sealed partial class SimpleMemoryService : IMemoryService
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Deleted {Count} memories for namespace {Namespace}")]
     private static partial void LogDeletedNamespaceMemories(ILogger logger, int count, string @namespace);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "ForgetSourceAsync: UserId={UserId}")]
+    private static partial void LogForgetSourceAsync(ILogger logger, string userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Forgot a source: {Count} memories and profile facts of user {UserId} removed")]
+    private static partial void LogForgotSource(ILogger logger, int count, string userId);
 }

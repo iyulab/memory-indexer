@@ -211,7 +211,8 @@ public partial class JsonProfileExporter : IProfileExporter
             IsActive = entry.IsActive,
             Version = entry.Version,
             SupersedesKey = options.IncludeHistory ? entry.SupersedesKey : null,
-            SourceSessions = entry.SourceSessions.Count > 0 ? entry.SourceSessions.ToList() : null
+            SourceSessions = entry.SourceSessions.Count > 0 ? entry.SourceSessions.ToList() : null,
+            SourceRefs = entry.SourceRefs.Count > 0 ? entry.SourceRefs.ToList() : null
         };
 
         // Include metadata if requested

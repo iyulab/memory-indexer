@@ -175,4 +175,27 @@ public interface IMemoryService
         string userId,
         string @namespace,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Forgets what one source said: a message or turn the caller named with <c>sourceRef</c> when it was remembered.
+    /// </summary>
+    /// <param name="userId">User identifier</param>
+    /// <param name="sourceRef">The source, as given to <see cref="RememberAsync"/>; compared exactly</param>
+    /// <param name="cancellationToken">Cancellation token</param>
+    /// <returns>The number of memories and profile facts removed</returns>
+    /// <remarks>
+    /// Permanently deletes, in every session and namespace of the user, locked and soft-deleted ones included:
+    /// - the memories that name the source (<see cref="MemoryUnit.SourceRefs"/>), and the memories made from them. A summary,
+    ///   merge or reflection made from several sources goes whole: one source's words cannot be taken out of it
+    /// - the profile facts only that source stated (<see cref="IArchiveStore.RemoveSourceAsync"/>), and the profile snapshots
+    ///   that hold a fact it stated
+    ///
+    /// Not found by source: a turn that repeated a stored one word for word (the first turn's memory was kept, under the first
+    /// turn's source), and summaries, backups and profile facts stored before memories kept their sources. What the application
+    /// keeps in the process through other services - rolling summaries, correction history, an entity store - is its own to clear.
+    /// </remarks>
+    Task<int> ForgetSourceAsync(
+        string userId,
+        string sourceRef,
+        CancellationToken cancellationToken = default);
 }

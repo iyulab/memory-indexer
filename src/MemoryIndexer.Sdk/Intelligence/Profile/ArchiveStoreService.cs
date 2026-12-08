@@ -37,11 +37,15 @@ public sealed partial class ArchiveStoreService : IArchiveStore
     /// <summary>The unprefixed metadata key that names the entry key; fact validation reads it to replace a conflicting entry.</summary>
     internal const string SemanticKeyMetadata = "semantic_key";
 
+    /// <summary>The entry metadata that names the facts an inferred fact came from, comma-separated.</summary>
+    internal const string InferredFromMetadata = "source_keys";
+
     private const string KeyMeta = MetadataPrefix + "key";
     private const string CategoryMeta = MetadataPrefix + "category";
     private const string ConfidenceMeta = MetadataPrefix + "confidence";
     private const string ConfirmationsMeta = MetadataPrefix + "confirmations";
     private const string SessionsMeta = MetadataPrefix + "source-sessions";
+    private const string SourceRefsMeta = MetadataPrefix + "source-refs";
     private const string CreatedAtMeta = MetadataPrefix + "created-at";
     private const string UpdatedAtMeta = MetadataPrefix + "updated-at";
     private const string LastAccessedAtMeta = MetadataPrefix + "last-accessed-at";
@@ -243,6 +247,121 @@ public sealed partial class ArchiveStoreService : IArchiveStore
     }
 
     /// <inheritdoc />
+    public async Task<int> RemoveSourceAsync(
+        string userId,
+        string sourceRef,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        ArgumentException.ThrowIfNullOrEmpty(sourceRef);
+
+        var entries = (await ReadAllAsync(userId, cancellationToken))
+            .GroupBy(e => e.Key, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        // An inferred fact holds what every fact it was inferred from said, so any of them takes it along
+        var removed = entries.Values
+            .Where(e => e.SourceRefs.Contains(sourceRef) && (e.SourceRefs.TrueForAll(r => r == sourceRef) || InferredFrom(e).Length > 0))
+            .Select(e => e.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        while (entries.Values.FirstOrDefault(e => !removed.Contains(e.Key) && InferredFrom(e).Any(removed.Contains)) is { } inferred)
+        {
+            removed.Add(inferred.Key);
+        }
+
+        // Read before the links change below
+        var superseded = entries.Values.Select(e => e.SupersedesKey).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+        foreach (var entry in entries.Values.Where(e => !removed.Contains(e.Key)))
+        {
+            var changed = entry.SourceRefs.RemoveAll(r => r == sourceRef) > 0;
+            if (entry.SupersedesKey is { } older && removed.Contains(older))
+            {
+                entry.SupersedesKey = NearestKept(entry)?.Key;
+                changed = true;
+            }
+
+            if (changed)
+            {
+                await _store.UpdateAsync(ToUnit(userId, entry), cancellationToken);
+            }
+        }
+
+        foreach (var key in removed)
+        {
+            var entry = entries[key];
+            if (!superseded.Contains(key) && NearestKept(entry) is { } previous)
+            {
+                // The current value goes and an older one stays: it is current again, as if this one had never been said.
+                // A version key moves back to the key it was archived from - written first, so a failure in between leaves
+                // the older value twice rather than nowhere
+                var moves = previous.Key.StartsWith(key + ":v", StringComparison.Ordinal);
+                var current = moves ? CopyUnder(key, previous) : previous;
+                current.IsActive = entry.IsActive;
+                current.ValidTo = entry.ValidTo;
+                await _store.UpdateAsync(ToUnit(userId, current), cancellationToken);
+                if (moves)
+                {
+                    await RemoveAsync(userId, previous.Key, cancellationToken);
+                    continue;
+                }
+            }
+
+            await RemoveAsync(userId, key, cancellationToken);
+        }
+
+        if (removed.Count > 0)
+        {
+            LogRemovedSource(_logger, removed.Count, userId);
+        }
+
+        return removed.Count;
+
+        SemanticStoreEntry? NearestKept(SemanticStoreEntry entry)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal) { entry.Key };
+            var older = entry.SupersedesKey;
+            while (older is not null && seen.Add(older) && entries.TryGetValue(older, out var candidate))
+            {
+                if (!removed.Contains(older))
+                {
+                    return candidate;
+                }
+
+                older = candidate.SupersedesKey;
+            }
+
+            return null;
+        }
+    }
+
+    private static string[] InferredFrom(SemanticStoreEntry entry) =>
+        entry.Metadata.TryGetValue(InferredFromMetadata, out var keys)
+            ? keys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [];
+
+    private static SemanticStoreEntry CopyUnder(string key, SemanticStoreEntry entry) => new()
+    {
+        Key = key,
+        Value = entry.Value,
+        Category = entry.Category,
+        Confidence = entry.Confidence,
+        ConfirmationCount = entry.ConfirmationCount,
+        SourceSessions = [.. entry.SourceSessions],
+        SourceRefs = [.. entry.SourceRefs],
+        CreatedAt = entry.CreatedAt,
+        UpdatedAt = entry.UpdatedAt,
+        LastAccessedAt = entry.LastAccessedAt,
+        Embedding = entry.Embedding,
+        Metadata = new Dictionary<string, string>(entry.Metadata),
+        ValidFrom = entry.ValidFrom,
+        ValidTo = entry.ValidTo,
+        SupersedesKey = entry.SupersedesKey,
+        Version = entry.Version,
+        IsActive = entry.IsActive
+    };
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<SemanticStoreEntry>> SearchAsync(
         string userId,
         string query,
@@ -414,25 +533,9 @@ public sealed partial class ArchiveStoreService : IArchiveStore
         var archivedKey = $"{key}:v{existingEntry.Version}";
 
         // Archive old entry with versioned key
-        var archivedEntry = new SemanticStoreEntry
-        {
-            Key = archivedKey,
-            Value = existingEntry.Value,
-            Category = existingEntry.Category,
-            Confidence = existingEntry.Confidence,
-            ConfirmationCount = existingEntry.ConfirmationCount,
-            SourceSessions = existingEntry.SourceSessions.ToList(),
-            CreatedAt = existingEntry.CreatedAt,
-            UpdatedAt = existingEntry.UpdatedAt,
-            LastAccessedAt = existingEntry.LastAccessedAt,
-            Embedding = existingEntry.Embedding,
-            Metadata = new Dictionary<string, string>(existingEntry.Metadata),
-            ValidFrom = existingEntry.ValidFrom,
-            ValidTo = DateTime.UtcNow, // Mark as no longer valid
-            SupersedesKey = existingEntry.SupersedesKey,
-            Version = existingEntry.Version,
-            IsActive = false
-        };
+        var archivedEntry = CopyUnder(archivedKey, existingEntry);
+        archivedEntry.ValidTo = DateTime.UtcNow; // Mark as no longer valid
+        archivedEntry.IsActive = false;
 
         // Store archived version (a new id; storing keeps the times it carries)
         await _store.StoreAsync(ToUnit(userId, archivedEntry), cancellationToken);
@@ -451,7 +554,7 @@ public sealed partial class ArchiveStoreService : IArchiveStore
             SupersedesKey = archivedKey,
             Version = existingEntry.Version + 1,
             IsActive = true,
-            Metadata = new Dictionary<string, string>(existingEntry.Metadata)
+            Metadata = existingEntry.MetadataOfKey()
         };
 
         // Generate embedding for the updated entry
@@ -498,6 +601,7 @@ public sealed partial class ArchiveStoreService : IArchiveStore
             [ConfidenceMeta] = entry.Confidence.ToString("R", CultureInfo.InvariantCulture),
             [ConfirmationsMeta] = entry.ConfirmationCount.ToString(CultureInfo.InvariantCulture),
             [SessionsMeta] = JsonSerializer.Serialize(entry.SourceSessions, ArchiveJsonContext.Default.ListString),
+            [SourceRefsMeta] = JsonSerializer.Serialize(entry.SourceRefs, ArchiveJsonContext.Default.ListString),
             [CreatedAtMeta] = FormatTime(entry.CreatedAt),
             [UpdatedAtMeta] = FormatTime(entry.UpdatedAt),
             [LastAccessedAtMeta] = FormatTime(entry.LastAccessedAt),
@@ -555,10 +659,6 @@ public sealed partial class ArchiveStoreService : IArchiveStore
             }
         }
 
-        var sessions = metadata.TryGetValue(SessionsMeta, out var sessionsJson) && !string.IsNullOrEmpty(sessionsJson)
-            ? JsonSerializer.Deserialize(sessionsJson, ArchiveJsonContext.Default.ListString) ?? []
-            : [];
-
         return new SemanticStoreEntry
         {
             Key = key,
@@ -569,7 +669,8 @@ public sealed partial class ArchiveStoreService : IArchiveStore
                     : SemanticStoreCategory.Other,
             Confidence = ReadFloat(metadata, ConfidenceMeta) ?? unit.Confidence,
             ConfirmationCount = ReadInt(metadata, ConfirmationsMeta) ?? 1,
-            SourceSessions = sessions,
+            SourceSessions = ReadList(metadata, SessionsMeta),
+            SourceRefs = ReadList(metadata, SourceRefsMeta),
             CreatedAt = ReadTime(metadata, CreatedAtMeta) ?? unit.CreatedAt,
             UpdatedAt = ReadTime(metadata, UpdatedAtMeta) ?? unit.UpdatedAt,
             LastAccessedAt = ReadTime(metadata, LastAccessedAtMeta) ?? unit.LastAccessedAt ?? unit.UpdatedAt,
@@ -631,6 +732,11 @@ public sealed partial class ArchiveStoreService : IArchiveStore
                 ? value
                 : null;
 
+    private static List<string> ReadList(Dictionary<string, string> metadata, string name)
+        => metadata.TryGetValue(name, out var json) && !string.IsNullOrEmpty(json)
+            ? JsonSerializer.Deserialize(json, ArchiveJsonContext.Default.ListString) ?? []
+            : [];
+
     private static int? ReadInt(Dictionary<string, string> metadata, string name)
         => metadata.TryGetValue(name, out var text)
             && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
@@ -662,6 +768,9 @@ public sealed partial class ArchiveStoreService : IArchiveStore
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Removed semantic entry {KeyHash} for user {UserId}")]
     private static partial void LogRemovedSemanticEntryKeyUser(ILogger logger, FingerprintedValue keyHash, string userId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Removed {Count} profile facts of user {UserId} with their source")]
+    private static partial void LogRemovedSource(ILogger logger, int count, string userId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Removed the profile of user {UserId} ({Count} entries)")]
     private static partial void LogRemovedProfile(ILogger logger, int count, string userId);

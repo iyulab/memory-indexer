@@ -77,6 +77,12 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
         // Get existing facts for validation
         var existingFacts = await GetExistingFactsAsync(context.UserId, cancellationToken);
 
+        var sources = MemorySources.Read(context.Metadata).ToList();
+        if (!string.IsNullOrEmpty(context.SourceRef) && !sources.Contains(context.SourceRef, StringComparer.Ordinal))
+        {
+            sources.Add(context.SourceRef);
+        }
+
         var fastTracked = new List<UserFact>();
         var standardPath = new List<UserFact>();
         var skipped = new List<FactSkipReason>();
@@ -94,7 +100,7 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
             switch (decision)
             {
                 case PromotionDecision.FastTrack:
-                    await PromoteToArchiveAsync(context.UserId, fact, context.SessionId, cancellationToken);
+                    await PromoteToArchiveAsync(context.UserId, fact, context.SessionId, sources, cancellationToken);
                     fastTracked.Add(fact);
                     break;
 
@@ -103,6 +109,11 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
                     break;
 
                 case PromotionDecision.Skip:
+                    if (validation.ConflictType == FactConflictType.Duplicate && IsStatement(extractionResult.ContextType))
+                    {
+                        await NoteRepeatedStatementAsync(context.UserId, fact, validation.ConflictingMemory, sources, cancellationToken);
+                    }
+
                     skipped.Add(new FactSkipReason
                     {
                         Fact = fact,
@@ -112,7 +123,7 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
                     break;
 
                 case PromotionDecision.Replace:
-                    await ReplaceInArchiveAsync(context.UserId, fact, validation.ConflictingMemory, cancellationToken);
+                    await ReplaceInArchiveAsync(context.UserId, fact, validation.ConflictingMemory, sources, cancellationToken);
                     fastTracked.Add(fact);
                     break;
             }
@@ -169,7 +180,8 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
                     Content = item.Content,
                     UserId = userId,
                     SessionId = item.SessionId,
-                    Role = item.Role
+                    Role = item.Role,
+                    Metadata = item.Metadata
                 };
 
                 var result = await ProcessAsync(context, cancellationToken);
@@ -310,16 +322,19 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
         Replace
     }
 
+    private static bool IsStatement(StatementContextType contextType) =>
+        contextType is not (StatementContextType.Quoted or
+            StatementContextType.Narrative or
+            StatementContextType.RolePlay or
+            StatementContextType.Question);
+
     private static PromotionDecision DeterminePromotionDecision(
         UserFact fact,
         FactValidationResult validation,
         StatementContextType contextType)
     {
         // Context-based filtering
-        if (contextType is StatementContextType.Quoted or
-            StatementContextType.Narrative or
-            StatementContextType.RolePlay or
-            StatementContextType.Question)
+        if (!IsStatement(contextType))
         {
             return PromotionDecision.Skip;
         }
@@ -367,10 +382,11 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
         string userId,
         UserFact fact,
         string? sessionId,
+        List<string> sources,
         CancellationToken cancellationToken)
     {
         var key = GenerateFactKey(fact);
-        var entry = CreateSemanticEntry(key, fact, sessionId);
+        var entry = CreateSemanticEntry(key, fact, sessionId, sources);
 
         await WriteVersionedAsync(userId, entry, sessionId, cancellationToken);
 
@@ -381,21 +397,39 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
         string userId,
         UserFact fact,
         MemoryUnit? conflictingMemory,
+        List<string> sources,
         CancellationToken cancellationToken)
     {
-        var key = GenerateFactKey(fact);
-
-        // If we know the existing key, use it; otherwise generate new
-        if (conflictingMemory?.Metadata?.TryGetValue("semantic_key", out var existingKey) == true)
-        {
-            key = existingKey;
-        }
-
-        var entry = CreateSemanticEntry(key, fact, null);
+        var key = ExistingKey(fact, conflictingMemory);
+        var entry = CreateSemanticEntry(key, fact, null, sources);
 
         await WriteVersionedAsync(userId, entry, sessionId: null, cancellationToken);
 
         LogReplacedInArchive(_logger, new FingerprintedValue(key), fact.Category, fact.Confidence);
+    }
+
+    // If we know the existing key, use it; otherwise generate new
+    private static string ExistingKey(UserFact fact, MemoryUnit? conflictingMemory) =>
+        conflictingMemory?.Metadata?.GetValueOrDefault(ArchiveStoreService.SemanticKeyMetadata) ?? GenerateFactKey(fact);
+
+    /// <summary>
+    /// A fact the profile already holds is not written again, but who stated it is kept: forgetting the first source must not
+    /// take away what a second one said too.
+    /// </summary>
+    private async Task NoteRepeatedStatementAsync(
+        string userId,
+        UserFact fact,
+        MemoryUnit? duplicateOf,
+        List<string> sources,
+        CancellationToken cancellationToken)
+    {
+        var entry = await _archiveStore.GetAsync(userId, ExistingKey(fact, duplicateOf), cancellationToken);
+        if (entry is not null &&
+            string.Equals(entry.Value, fact.Content, StringComparison.OrdinalIgnoreCase) &&
+            entry.NoteStatement(sources))
+        {
+            await _archiveStore.SetAsync(userId, entry, cancellationToken);
+        }
     }
 
     /// <summary>
@@ -417,7 +451,12 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
 
         if (string.Equals(existing.Value, entry.Value, StringComparison.Ordinal))
         {
-            await _archiveStore.ConfirmAsync(userId, entry.Key, sessionId, cancellationToken);
+            var confirmed = await _archiveStore.ConfirmAsync(userId, entry.Key, sessionId, cancellationToken);
+            if (confirmed?.NoteStatement(entry.SourceRefs) == true)
+            {
+                await _archiveStore.SetAsync(userId, confirmed, CancellationToken.None);
+            }
+
             return;
         }
 
@@ -436,7 +475,14 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
             superseding.SourceSessions.Add(sessionId);
         }
 
-        await _archiveStore.SetAsync(userId, superseding, cancellationToken);
+        superseding.SourceRefs.AddRange(entry.SourceRefs);
+        foreach (var (name, value) in entry.Metadata)
+        {
+            superseding.Metadata[name] = value;
+        }
+
+        // Not cancellable: the new value is stored already, and without its source it could not be forgotten by it
+        await _archiveStore.SetAsync(userId, superseding, CancellationToken.None);
     }
 
     private static string GenerateFactKey(UserFact fact)
@@ -449,7 +495,7 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
         return $"{category}:{subject}:{predicate}";
     }
 
-    private static SemanticStoreEntry CreateSemanticEntry(string key, UserFact fact, string? sessionId)
+    private static SemanticStoreEntry CreateSemanticEntry(string key, UserFact fact, string? sessionId, List<string> sources)
     {
         var entry = new SemanticStoreEntry
         {
@@ -458,6 +504,7 @@ public sealed partial class FastTrackPromoterService : IFastTrackPromoter
             Category = MapFactCategoryToSemanticCategory(fact.Category),
             Confidence = fact.Confidence,
             ConfirmationCount = 1,
+            SourceRefs = [.. sources],
             Metadata = new Dictionary<string, string>
             {
                 ["source"] = "fast_track_promotion",

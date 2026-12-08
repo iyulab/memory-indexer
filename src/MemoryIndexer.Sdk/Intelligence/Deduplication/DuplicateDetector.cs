@@ -182,6 +182,7 @@ public sealed partial class DuplicateDetector
                 {
                     allContent.AppendLine();
                     allContent.Append(uniqueParts);
+                    primary.AddSourceRefs(duplicate.SourceRefs);
                 }
             }
         }

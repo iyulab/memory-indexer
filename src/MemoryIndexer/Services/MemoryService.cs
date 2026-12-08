@@ -158,6 +158,7 @@ public class MemoryService(
                 case DuplicateAction.Merge:
                     // High similarity - merge content and update
                     existing.Content = $"{existing.Content}\n\n[MERGED] {content}";
+                    existing.AddSourceRefs(MemorySources.Read(metadata));
                     existing.Embedding = await embeddingService.GenerateEmbeddingAsync(existing.Content, cancellationToken);
                     existing.ContentHash = ComputeContentHash(existing.Content);
                     existing.RecordAccess();
@@ -168,6 +169,7 @@ public class MemoryService(
                 case DuplicateAction.Update:
                     // Medium similarity - update with new content
                     existing.Content = content;
+                    MemorySources.Replace(existing, metadata);
                     existing.Embedding = await embeddingService.GenerateEmbeddingAsync(content, cancellationToken);
                     existing.ContentHash = ComputeContentHash(content);
                     existing.RecordAccess();
@@ -255,6 +257,7 @@ public class MemoryService(
                             if (existing != null)
                             {
                                 existing.Content = content;
+                                MemorySources.Replace(existing, metadata);
                                 existing.Embedding = embedding;
                                 existing.ContentHash = ComputeContentHash(content);
                                 existing.ImportanceScore = importanceScore;
@@ -280,6 +283,7 @@ public class MemoryService(
                             {
                                 // Use UpdatedContent if provided, otherwise append
                                 existing.Content = resolution.UpdatedContent ?? $"{existing.Content}\n\n[MERGED] {content}";
+                                existing.AddSourceRefs(MemorySources.Read(metadata));
                                 existing.Embedding = await embeddingService.GenerateEmbeddingAsync(existing.Content, cancellationToken);
                                 existing.ContentHash = ComputeContentHash(existing.Content);
                                 existing.RecordAccess();
