@@ -2,6 +2,11 @@
 
 All notable changes to Memory Indexer are documented here.
 
+## [Unreleased]
+
+### Dependencies
+- Re-pinned third-party packages: `Microsoft.Data.Sqlite` 11.0.0 -> 11.0.1, `Microsoft.Extensions.AI.Abstractions` 11.0.0 -> 11.1.0, `Microsoft.Extensions.Caching.Memory` 11.0.0 -> 11.0.1, `Microsoft.Extensions.DependencyInjection.Abstractions` 11.0.0 -> 11.0.1, `Microsoft.Extensions.Logging.Abstractions` 11.0.0 -> 11.0.1, `Microsoft.Extensions.Options` 11.0.0 -> 11.0.1, `Microsoft.Extensions.VectorData.Abstractions` 11.0.0 -> 11.1.0, `ModelContextProtocol` 2.4.0 -> 2.4.1, `System.Numerics.Tensors` 11.0.0 -> 11.0.1.
+
 ## [v0.42.0] - 2026-12-08
 
 ### Added
