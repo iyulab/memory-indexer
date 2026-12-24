@@ -4,6 +4,10 @@ All notable changes to Memory Indexer are documented here.
 
 ## [Unreleased]
 
+### Documentation
+- **The README shows how well recall finds the right memory, next to plain vector search and BM25**, before the library's own speed: all 470 answerable LongMemEval_S questions instead of 30, with intervals and the question types where the ranking adds nothing. `docs/QUALITY-BENCHMARKS.md` adds BEAM.
+- **A section on treating recalled memory as untrusted text**, in the README and `docs/GUIDES.md`: pass it as data, keep its source, remove a bad source with `ForgetSourceAsync`. The injection detector runs only where you call it.
+
 ### Dependencies
 - Re-pinned third-party packages: `Microsoft.Data.Sqlite` 11.0.0 -> 11.0.1, `Microsoft.Extensions.AI.Abstractions` 11.0.0 -> 11.1.0, `Microsoft.Extensions.Caching.Memory` 11.0.0 -> 11.0.1, `Microsoft.Extensions.DependencyInjection.Abstractions` 11.0.0 -> 11.0.1, `Microsoft.Extensions.Logging.Abstractions` 11.0.0 -> 11.0.1, `Microsoft.Extensions.Options` 11.0.0 -> 11.0.1, `Microsoft.Extensions.VectorData.Abstractions` 11.0.0 -> 11.1.0, `ModelContextProtocol` 2.4.0 -> 2.4.1, `System.Numerics.Tensors` 11.0.0 -> 11.0.1.
 

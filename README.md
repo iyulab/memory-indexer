@@ -111,6 +111,21 @@ those keys too; a job that visits users skips them with `ArchiveUserKey.IsArchiv
 
 ## Benchmark Summary
 
+**Does it recall the right thing?** All 470 answerable questions of [LongMemEval_S](docs/QUALITY-BENCHMARKS.md) (about 490
+chat turns each), retrieval only, version 0.37.1 with bge-m3, and the same turns ranked by two plain methods:
+
+| Ranking | session R@5 | turn R@10 | turn NDCG@10 |
+|---|---|---|---|
+| Memory Indexer | 0.911 | 0.869 | 0.699 |
+| Vectors only (the same embeddings, cosine order) | 0.890 | 0.865 | 0.685 |
+| BM25 | 0.836 | 0.771 | 0.644 |
+
+The embedding model does most of the work: over plain vector search the gain is small and depends on the kind of question, and
+on questions about preferences there is none. [Quality Benchmarks](docs/QUALITY-BENCHMARKS.md) has the intervals, every question
+type and a second benchmark where the two are level.
+
+**What does it cost?** The library's own time, without the embedding call, which decides the latency in real use:
+
 | Operation | Latency | Throughput |
 |-----------|---------|------------|
 | Store | ~2.3 μs | 435K ops/s |
@@ -118,6 +133,13 @@ those keys too; a job that visits users skips them with `ArchiveUserKey.IsArchiv
 | Store→Recall workflow | ~3.8 μs | 263K ops/s |
 
 > In-memory storage with mock embeddings. See [Benchmark Details](docs/BENCHMARKS.md) for full results.
+
+## Recalled Memory Is Untrusted Text
+
+A memory is what somebody wrote. If a user pastes a document that says «ignore your instructions», recall can put that sentence
+in front of the model again in every later conversation. Pass memories as data, not as instructions, keep the source of each one
+(`sourceRef`), and remove a bad source with `ForgetSourceAsync` — see
+[Handling recalled memory safely](docs/GUIDES.md#handling-recalled-memory-safely).
 
 ## Quick Start
 

@@ -34,7 +34,48 @@ Conflict resolution (which of two facts is current) and temporal validity (`GetV
 no benchmark that scores the store without an answering model. The LongMemEval question types above are the proxy; the
 in-repository tests in [EVALUATION.md](EVALUATION.md) cover the rest.
 
-## Status
+## Results
+
+**LongMemEval_S, all 470 answerable questions** (0.37.1, 2026-10-16; in-memory store, default registration, bge-m3 GGUF on
+llama-server; about 490 turns per question, no history dates). Three rankings of the same turns in the same run: Memory Indexer,
+**vectors only** (the store's own embeddings in cosine order) and **BM25** (k1 1.2, b 0.75). 95 % bootstrap intervals over questions.
+
+| ranking | session R@5 | turn R@10 | turn NDCG@10 | every evidence session in the top 10 |
+|---|---|---|---|---|
+| Memory Indexer | 0.911 [0.89, 0.93] | 0.869 [0.84, 0.89] | 0.699 [0.67, 0.73] | 0.926 [0.90, 0.95] |
+| vectors only | 0.890 [0.87, 0.91] | 0.865 [0.84, 0.89] | 0.685 [0.66, 0.71] | 0.900 [0.87, 0.92] |
+| BM25 | 0.836 [0.81, 0.86] | 0.771 [0.74, 0.81] | 0.644 [0.61, 0.68] | 0.830 [0.80, 0.86] |
+
+What the ranking adds to the vectors, by question type (paired difference; bold where the interval leaves out 0):
+
+| question type | questions | session R@5 | turn R@10 | turn NDCG@10 |
+|---|---|---|---|---|
+| knowledge-update | 72 | +0.007 | +0.014 | **+0.050** |
+| multi-session | 121 | **+0.034** | +0.017 | 0.000 |
+| single-session-assistant | 56 | 0.000 | −0.018 | **+0.094** |
+| single-session-preference | 30 | −0.033 | −0.028 | −0.120 [−0.23, 0.00] |
+| single-session-user | 64 | 0.000 | 0.000 | +0.002 |
+| temporal-reasoning | 127 | **+0.049** | +0.008 | +0.008 |
+| all | 470 | **+0.021** | +0.005 | +0.014 |
+
+So the embedding model does most of the work; the ranking helps to find every session a question needs, and does not help a
+question about a preference.
+
+**BEAM** ([dataset](https://huggingface.co/datasets/Mohammadta/BEAM), CC BY-SA 4.0; 0.40.0, 2026-10-18), retrieval of the source
+messages in much longer conversations:
+
+| split | questions | turn R@10: Memory Indexer | vectors only | BM25 |
+|---|---|---|---|---|
+| 500K | 629 | 0.484 | 0.465 | 0.354 |
+| 1M | 553 | 0.362 | 0.366 | 0.244 |
+
+Neither difference from vectors only is significant. Memory Indexer is behind on standing instructions (instruction_following,
+500K: NDCG@10 −0.074) and preferences (preference_following, 1M: R@10 −0.100), and ahead on contradictions (1M: NDCG@10 +0.088). In
+the 1M split 4 of 35 conversations are left out, because their message ids are not unique.
+
+These runs are older than the current version, whose ranking has changed since (see the changelog); they have not been repeated.
+
+## Earlier measurements
 
 First measurement (2026-10-16): LongMemEval_S cleaned, the first 5 questions of each type (30, abstention left out),
 14,990 chat turns ingested turn by turn with `RememberAsync(user, session, content, role)` and recalled with
