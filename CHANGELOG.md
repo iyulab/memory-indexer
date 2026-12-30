@@ -9,7 +9,7 @@ All notable changes to Memory Indexer are documented here.
 - **A section on treating recalled memory as untrusted text**, in the README and `docs/GUIDES.md`: pass it as data, keep its source, remove a bad source with `ForgetSourceAsync`. The injection detector runs only where you call it.
 
 ### Dependencies
-- Re-pinned third-party packages: `Microsoft.Data.Sqlite` 11.0.0 -> 11.0.1, `Microsoft.Extensions.AI.Abstractions` 11.0.0 -> 11.1.0, `Microsoft.Extensions.Caching.Memory` 11.0.0 -> 11.0.1, `Microsoft.Extensions.DependencyInjection.Abstractions` 11.0.0 -> 11.0.1, `Microsoft.Extensions.Logging.Abstractions` 11.0.0 -> 11.0.1, `Microsoft.Extensions.Options` 11.0.0 -> 11.0.1, `Microsoft.Extensions.VectorData.Abstractions` 11.0.0 -> 11.1.0, `ModelContextProtocol` 2.4.0 -> 2.4.1, `System.Numerics.Tensors` 11.0.0 -> 11.0.1.
+- Re-pinned third-party packages: `Microsoft.Data.Sqlite` 11.0.0 -> 11.0.1, `Microsoft.Extensions.AI.Abstractions` 11.0.0 -> 11.1.0, `Microsoft.Extensions.Caching.Memory` 11.0.0 -> 11.0.1, `Microsoft.Extensions.DependencyInjection.Abstractions` 11.0.0 -> 11.0.1, `Microsoft.Extensions.Logging.Abstractions` 11.0.0 -> 11.0.1, `Microsoft.Extensions.Options` 11.0.0 -> 11.0.1, `Microsoft.Extensions.VectorData.Abstractions` 11.0.0 -> 11.1.0, `ModelContextProtocol` 2.4.0 -> 2.5.0, `OpenTelemetry` and its hosting, HTTP, console and OTLP packages 1.21.0 -> 1.22.0, `System.Numerics.Tensors` 11.0.0 -> 11.0.1.
 
 ## [v0.42.0] - 2026-12-08
 
