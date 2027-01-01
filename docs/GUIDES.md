@@ -409,10 +409,11 @@ public class ConversationService
 
     public ConversationService(IMemoryService memory) => _memory = memory;
 
-    public async Task ProcessUserMessage(string userId, string sessionId, string message)
+    public async Task ProcessUserMessage(string userId, string sessionId, string message, string? previousAssistantMessage = null)
     {
         // The memory type is classified automatically; the role is kept on episodic memories.
-        await _memory.RememberAsync(userId, sessionId, message, role: "user");
+        // With what it answers, a short "No." is kept and can be found; of a long message only the last question is kept.
+        await _memory.RememberAsync(userId, sessionId, message, role: "user", inReplyTo: previousAssistantMessage);
     }
 
     public async Task<string> GetConversationContext(string userId, string sessionId, string query)

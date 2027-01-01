@@ -47,13 +47,17 @@ public interface IMemoryService
     /// score but not its small-talk drop (only <paramref name="type"/> keeps transient content). <see langword="null"/>
     /// (default): the classifier's score.</param>
     /// <param name="metadata">Caller metadata kept on the memory (e.g. tags). <see langword="null"/> (default): none.</param>
+    /// <param name="inReplyTo">What the content answers, such as the question before it. It is kept in the memory's text
+    /// (<c>No. (in reply to: Do you have any allergies?)</c>), so the answer is found by the question and read with it; of a text
+    /// longer than 300 characters only the last question is kept. When it is a question, an answer such as "No." is not
+    /// dropped as small talk. <see langword="null"/> (default): the content stands alone.</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>The stored memory, or <see langword="null"/> when the content was dropped as small talk.</returns>
     /// <remarks>
     /// Behavior:
     /// - Auto-detects Type with the registered <see cref="IMemoryClassifier"/>, unless <paramref name="type"/> is given
     /// - Tier: chosen by the classifier from type and length (a short turn is working memory, <see cref="Tier.Short"/>)
-    /// - Only small talk (greetings, acknowledgements) is dropped; length is measured in tokens, whatever the language
+    /// - Only small talk (greetings, acknowledgements) is dropped, also a "yes" or "no" without <paramref name="inReplyTo"/>; length is measured in tokens, whatever the language
     /// - Enables session-scoped recall
     /// - Role preserved in T0-T2 tiers, abstracted in T3 (semantic)
     /// </remarks>
@@ -68,6 +72,7 @@ public interface IMemoryService
         string? sourceRef = null,
         float? importance = null,
         IReadOnlyDictionary<string, string>? metadata = null,
+        string? inReplyTo = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

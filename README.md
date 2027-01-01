@@ -177,7 +177,7 @@ LLM fact extraction runs only when you call it (the `extract_facts` tool — reg
 not by this server, which serves the eight memory tools of `WithMemoryTools()` — or the fast-track promoter). Without a
 completion service, conflict analysis on the store path is skipped (the new memory is added) rather than logged as a failure.
 The server's `store_memory` and `recall_memory` are the SDK's `RememberAsync` and recall: an untyped turn is classified and
-small talk ("thanks!", "고마워요!") is not stored — pass `type` to keep it — and recall ranks with the same recency, read from
+small talk ("thanks!", "고마워요!") is not stored — pass `type` to keep it, or `inReplyTo` for a "yes" or "no" that answers a question — and recall ranks with the same recency, read from
 `occurredAt`, so the later of two statements about the same thing comes first. A request whose answer
 is read as JSON carries `TextCompletionOptions.ResponseFormat = Json` — map it to your model's JSON mode if it has one. Without `DOTNET_ENVIRONMENT=Development`,
 the server loads `appsettings.Production.json`, which embeds with the server's own in-process LMSupply model
@@ -219,6 +219,10 @@ var memoryService = serviceProvider.GetRequiredService<IMemoryService>();
 // Store — the classifier picks type and tier; only small talk ("thanks!", "ok") is dropped, and length is measured in
 // tokens, so a short Korean, Chinese or Japanese turn is kept like an English one (in working memory, Tier.Short)
 await memoryService.RememberAsync("user123", sessionId: null, "User prefers dark mode");
+
+// Store an answer with its question — on its own "No." is small talk and dropped, and nobody could tell what it denies.
+// The memory reads "No. (in reply to: Do you have any allergies?)" and is found by the question
+await memoryService.RememberAsync("user123", "session-1", "No.", inReplyTo: "Do you have any allergies?");
 
 // Store with a known type — the classifier's guess is overridden, and the memory is never dropped as transient
 await memoryService.RememberAsync("user123", "session-1", "My car plate is 12-3456", type: MemoryType.Fact);

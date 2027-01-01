@@ -4,6 +4,16 @@ All notable changes to Memory Indexer are documented here.
 
 ## [Unreleased]
 
+### Added
+- **An answer is remembered with its question: `RememberAsync(…, inReplyTo:)`.** "No." to "Do you have any allergies?" was dropped as small talk, and
+  kept with a `type` it could not be found or understood. The memory now reads `No. (in reply to: Do you have any allergies?)`, so the question finds it; of a
+  long message only the last question is kept. MCP: `inReplyTo` on `store_memory`. A custom `IMemoryClassifier` sees it as `ClassificationContext.InReplyTo`
+  and `AnswersQuestion`. **Breaking** for implementers and mocks of `IMemoryService`, and for callers that pass `cancellationToken` by position: the
+  parameter comes before it.
+
+### Changed
+- A turn that is only «아니요», «아니», «아니오» or «아뇨» and answers nothing is small talk, as "no" and «네» already were.
+
 ### Documentation
 - **The README shows how well recall finds the right memory, next to plain vector search and BM25**, before the library's own speed: all 470 answerable LongMemEval_S questions instead of 30, with intervals and the question types where the ranking adds nothing. `docs/QUALITY-BENCHMARKS.md` adds BEAM.
 - **A section on treating recalled memory as untrusted text**, in the README and `docs/GUIDES.md`: pass it as data, keep its source, remove a bad source with `ForgetSourceAsync`. The injection detector runs only where you call it.

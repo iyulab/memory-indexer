@@ -40,6 +40,7 @@ public sealed class MemoryTools(
     /// <param name="namespace">Optional namespace for memory isolation (e.g. a workspace or project id).</param>
     /// <param name="occurredAt">Optional ISO 8601 time the content was said or happened, when that is not now.</param>
     /// <param name="sourceRef">Optional id of the message or turn the content comes from; <c>forget_source</c> takes it.</param>
+    /// <param name="inReplyTo">Optional question the content answers; kept with it, so "No." is stored and found.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Result with the stored memory ID.</returns>
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
@@ -53,6 +54,7 @@ public sealed class MemoryTools(
         [Description("Namespace for memory isolation (e.g., workspace or project ID)")] string? @namespace = null,
         [Description("When the content was said or happened, as an ISO 8601 time (e.g. 2026-05-02T09:30:00Z), if not now - for a conversation imported from a log")] string? occurredAt = null,
         [Description("Id of the message or turn the content comes from, so it can be forgotten by that id later (forget_source)")] string? sourceRef = null,
+        [Description("The question the content answers, when it means little without it (e.g. \"No.\"). It is kept with the content")] string? inReplyTo = null,
         CancellationToken cancellationToken = default)
     {
         DateTimeOffset? occurred = null;
@@ -99,6 +101,7 @@ public sealed class MemoryTools(
             importance: importance,
             metadata: metadata,
             sourceRef: sourceRef,
+            inReplyTo: inReplyTo,
             cancellationToken: cancellationToken);
 
         if (memory is null)
@@ -106,7 +109,7 @@ public sealed class MemoryTools(
             return new StoreMemoryResult
             {
                 Success = true,
-                Message = "Not stored: classified as small talk. Pass a type to keep it."
+                Message = "Not stored: classified as small talk. Pass a type to keep it, or inReplyTo when it answers a question."
             };
         }
 

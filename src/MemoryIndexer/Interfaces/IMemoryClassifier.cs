@@ -159,4 +159,14 @@ public sealed class ClassificationContext
     /// Role of the message sender (user, assistant, system).
     /// </summary>
     public string? MessageRole { get; init; }
+
+    /// <summary>
+    /// What the message answers, as the memory keeps it: see <see cref="IMemoryService.RememberAsync"/>.
+    /// </summary>
+    public string? InReplyTo { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="InReplyTo"/> is a question. A message that is small talk on its own ("No.") is then an answer worth keeping.
+    /// </summary>
+    public bool AnswersQuestion => Models.RepliedText.IsQuestion(InReplyTo);
 }

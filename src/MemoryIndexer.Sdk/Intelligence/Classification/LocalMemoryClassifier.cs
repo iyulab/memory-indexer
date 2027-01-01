@@ -24,6 +24,7 @@ namespace MemoryIndexer.Sdk.Intelligence.Classification;
 /// only small talk (<see cref="MemoryClassification.Transient"/>) is dropped. The small-talk lexicon is English and
 /// Korean (whole-word forms only: «고마워요!» is small talk, «고마워요, 차는 파란색이에요» is not); a turn in another language
 /// that is all greeting is kept at <see cref="Tier.Short"/> rather than risk dropping one that carries information.
+/// A turn that answers a question (<see cref="ClassificationContext.InReplyTo"/>) is never small talk.
 /// </remarks>
 public sealed partial class LocalMemoryClassifier : IMemoryClassifier
 {
@@ -125,7 +126,7 @@ public sealed partial class LocalMemoryClassifier : IMemoryClassifier
             "good morning", "good night", "sure thing", "there", "so much", "a lot", "very much", "you", "too", "again",
             // Korean, as whole words (particles attach to words, so a phrase list of stems would not match)
             "안녕", "안녕하세요", "안녕히", "가세요", "계세요", "고마워", "고마워요", "고맙습니다", "고맙네요", "감사", "감사해요",
-            "감사합니다", "정말", "너무", "진짜", "네", "넵", "예", "응", "어", "아", "오", "그래", "그래요", "그렇군요", "알겠어",
+            "감사합니다", "정말", "너무", "진짜", "네", "넵", "예", "응", "아니", "아니요", "아니오", "아뇨", "어", "아", "오", "그래", "그래요", "그렇군요", "알겠어",
             "알겠어요", "알겠습니다", "좋아", "좋아요", "좋네요", "좋습니다", "괜찮아요", "수고하세요", "수고하셨습니다"
         }
         .Select(phrase => phrase.Split(' '))
@@ -213,7 +214,7 @@ public sealed partial class LocalMemoryClassifier : IMemoryClassifier
             return Task.FromResult(MemoryClassification.Transient);
         }
 
-        var classification = ClassifyHeuristic(content);
+        var classification = ClassifyHeuristic(content, context?.AnswersQuestion ?? false);
 
         var secondaryTypesStr = string.Join(",", classification.SecondaryTypes);
         LogClassified(_logger, classification.Tier, classification.Type, secondaryTypesStr, classification.Importance);
@@ -238,13 +239,13 @@ public sealed partial class LocalMemoryClassifier : IMemoryClassifier
         return results;
     }
 
-    private MemoryClassification ClassifyHeuristic(string content)
+    private MemoryClassification ClassifyHeuristic(string content, bool answersQuestion)
     {
         var lower = content.ToLowerInvariant();
         var tokens = _tokenCounter.Count(content);
 
-        // Small talk is the only content that is not kept.
-        if (IsTransientContent(lower))
+        // Small talk is the only content that is not kept; "no" to a question is an answer.
+        if (!answersQuestion && IsTransientContent(lower))
         {
             return MemoryClassification.Transient;
         }

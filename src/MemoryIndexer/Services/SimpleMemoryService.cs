@@ -69,6 +69,7 @@ public sealed partial class SimpleMemoryService : IMemoryService
         string? sourceRef = null,
         float? importance = null,
         IReadOnlyDictionary<string, string>? metadata = null,
+        string? inReplyTo = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
@@ -85,6 +86,8 @@ public sealed partial class SimpleMemoryService : IMemoryService
 
         LogRememberAsync(_logger, userId, sessionId, effectiveRole, content.Length);
 
+        var repliedTo = RepliedText.Shorten(inReplyTo);
+
         // Auto-classify using IMemoryClassifier
         var classification = await _classifier.ClassifyAsync(
             content,
@@ -92,7 +95,8 @@ public sealed partial class SimpleMemoryService : IMemoryService
             {
                 UserId = userId,
                 SessionId = sessionId,
-                MessageRole = effectiveRole
+                MessageRole = effectiveRole,
+                InReplyTo = repliedTo
             },
             cancellationToken);
 
@@ -129,7 +133,7 @@ public sealed partial class SimpleMemoryService : IMemoryService
             SessionId = sessionId,
             Namespace = @namespace,
             Role = effectiveRole,  // Preserve role for episodic memories
-            Content = content,
+            Content = RepliedText.Join(content, repliedTo),
             Type = effectiveType,
             Scope = scope,
             Tier = classification.Tier,
