@@ -2,7 +2,7 @@
 
 All notable changes to Memory Indexer are documented here.
 
-## [Unreleased]
+## [v0.43.0] - 2027-01-01
 
 ### Added
 - **An answer is remembered with its question: `RememberAsync(…, inReplyTo:)`.** "No." to "Do you have any allergies?" was dropped as small talk, and
